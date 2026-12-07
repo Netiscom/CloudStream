@@ -1,0 +1,9 @@
+{
+  "name": "AresHd",
+  "description": "Plugins de AresHd para CloudStream: peliculas y series en espanol (latino, castellano y subtitulado).",
+  "manifestVersion": 1,
+  "iconUrl": "https://areshd.com/favicon.ico",
+  "pluginLists": [
+    "https://raw.githubusercontent.com/Netiscom/CloudStream/builds/plugins.json"
+  ]
+}

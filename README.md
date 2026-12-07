@@ -25,13 +25,16 @@ El `.cs3` resultante queda en `AresHd/build/`.
 ## Distribución
 
 El workflow `.github/workflows/build.yml` compila en cada push a `master`/`main` y publica
-el `.cs3` y `plugins.json` en la rama `builds`.
+el `.cs3`, `plugins.json` y `manifest.json` en la rama `builds`.
 
 Para instalar en CloudStream, usa la URL del repositorio:
 
 ```
-https://raw.githubusercontent.com/Netiscom/CloudStream/builds/plugins.json
+https://raw.githubusercontent.com/Netiscom/CloudStream/builds/manifest.json
 ```
+
+Las versiones nuevas de CloudStream requieren el `manifest.json`; las antiguas pueden seguir
+usando `.../builds/plugins.json` directamente.
 
 > El primer push debe incluir las ramas `main` y `builds` (esta última ya viene sembrada
 > con `AresHd.cs3` y `plugins.json`); el workflow necesita que `builds` exista en el remoto.
