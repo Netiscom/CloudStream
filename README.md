@@ -30,5 +30,8 @@ el `.cs3` y `plugins.json` en la rama `builds`.
 Para instalar en CloudStream, usa la URL del repositorio:
 
 ```
-https://raw.githubusercontent.com/<usuario>/<repo>/builds/plugins.json
+https://raw.githubusercontent.com/Netiscom/CloudStream/builds/plugins.json
 ```
+
+> El primer push debe incluir las ramas `main` y `builds` (esta última ya viene sembrada
+> con `AresHd.cs3` y `plugins.json`); el workflow necesita que `builds` exista en el remoto.
