@@ -1,0 +1,44 @@
+[
+    {
+        "iconUrl": "https://areshd.com/favicon.ico",
+        "fileHash": "sha256-51b39f5c50bfb32c8cc2689e7d7133cf82a4048c55613b62c52d0f85b729bd51",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Netiscom/CloudStream",
+        "fileSize": 20142,
+        "status": 1,
+        "language": "es",
+        "authors": [
+            "AresHd"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 2,
+        "internalName": "AresHd",
+        "description": "AresHd: peliculas y series en espanol (latino, castellano y subtitulado).",
+        "url": "https://raw.githubusercontent.com/Netiscom/CloudStream/builds/AresHd.cs3",
+        "name": "AresHd"
+    },
+    {
+        "iconUrl": "https://pelisflix.bio/favicon.ico",
+        "fileHash": "sha256-8512431c3c1812aa7759048c8dbf474ced5a63bd24b8e3a4fe29f7412481bb22",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Netiscom/CloudStream",
+        "fileSize": 26048,
+        "status": 1,
+        "language": "es",
+        "authors": [
+            "Pelisflix"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 1,
+        "internalName": "Pelisflix",
+        "description": "Pelisflix: peliculas y series en espanol (castellano y subtitulado).",
+        "url": "https://raw.githubusercontent.com/Netiscom/CloudStream/builds/Pelisflix.cs3",
+        "name": "Pelisflix"
+    }
+]
