@@ -1,0 +1,65 @@
+[
+    {
+        "iconUrl": "https://areshd.com/favicon.ico",
+        "fileHash": "sha256-a736199f14c7a42b8e00e331593be992f8c1e69738893c2dbcb8c3841f935860",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Netiscom/CloudStream",
+        "fileSize": 21620,
+        "status": 1,
+        "language": "es",
+        "authors": [
+            "AresHd"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "AresHd",
+        "description": "AresHd: peliculas y series en espanol (latino, castellano y subtitulado).",
+        "url": "https://raw.githubusercontent.com/Netiscom/CloudStream/builds/AresHd.cs3",
+        "name": "AresHd"
+    },
+    {
+        "iconUrl": "https://www3.homecine.to/favicon.ico",
+        "fileHash": "sha256-9d13bb9fc8733badf4f7ff20d8dae466971c8f42c1625975872e6116275841a1",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Netiscom/CloudStream",
+        "fileSize": 25549,
+        "status": 1,
+        "language": "es",
+        "authors": [
+            "HomeCine"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 4,
+        "internalName": "HomeCine",
+        "description": "HomeCine: peliculas y series en castellano y latino",
+        "url": "https://raw.githubusercontent.com/Netiscom/CloudStream/builds/HomeCine.cs3",
+        "name": "HomeCine"
+    },
+    {
+        "iconUrl": "https://pelisflix.bio/favicon.ico",
+        "fileHash": "sha256-818a359a465b19ed6cf5c5f4ae55ed583d5ef8121bdd5c309a10d66648723c38",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Netiscom/CloudStream",
+        "fileSize": 28517,
+        "status": 1,
+        "language": "es",
+        "authors": [
+            "Pelisflix"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 2,
+        "internalName": "Pelisflix",
+        "description": "Pelisflix: peliculas y series en espanol (castellano y subtitulado).",
+        "url": "https://raw.githubusercontent.com/Netiscom/CloudStream/builds/Pelisflix.cs3",
+        "name": "Pelisflix"
+    }
+]
