@@ -1,0 +1,327 @@
+package com.areshd
+
+import com.lagradost.cloudstream3.Episode
+import com.lagradost.cloudstream3.HomePageResponse
+import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
+import com.lagradost.cloudstream3.LoadResponse.Companion.addScore
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageData
+import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.addDate
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.newEpisode
+import com.lagradost.cloudstream3.newHomePageResponse
+import com.lagradost.cloudstream3.newMovieLoadResponse
+import com.lagradost.cloudstream3.newMovieSearchResponse
+import com.lagradost.cloudstream3.newTvSeriesLoadResponse
+import com.lagradost.cloudstream3.newTvSeriesSearchResponse
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.loadExtractor
+import kotlin.coroutines.cancellation.CancellationException
+import org.json.JSONObject
+
+private const val BASE_URL = "https://areshd.com"
+
+private val NEXT_DATA_REGEX =
+    Regex("""<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+private val PLAYER_URL_REGEX =
+    Regex("""var\s+url\s*=\s*['"]([^'"]+)['"]""")
+
+private val LANGUAGE_KEYS = listOf(
+    "latino" to "Latino",
+    "spanish" to "Español",
+    "english" to "Subtitulado",
+)
+
+private val GENRES = listOf(
+    "accion" to "Acción",
+    "aventura" to "Aventura",
+    "animacion" to "Animación",
+    "ciencia-ficcion" to "Ciencia ficción",
+    "crimen" to "Crimen",
+    "drama" to "Drama",
+    "familia" to "Familia",
+    "fantasia" to "Fantasía",
+    "misterio" to "Misterio",
+    "romance" to "Romance",
+    "suspense" to "Suspense",
+    "terror" to "Terror",
+)
+
+class AresHdProvider : MainAPI() {
+    override var mainUrl = BASE_URL
+    override var name = "AresHd"
+    override var lang = "es"
+    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
+    override val hasMainPage = true
+
+    override val mainPage = buildList {
+        add(MainPageData(name = "Películas", data = "$BASE_URL/peliculas"))
+        add(MainPageData(name = "Series", data = "$BASE_URL/series"))
+        GENRES.forEach { (slug, label) ->
+            add(MainPageData(name = label, data = "$BASE_URL/genero/$slug"))
+        }
+    }
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
+        val pageUrl = if (page <= 1) request.data else "${request.data}/pagina/$page"
+        val props = pageProps(fetch(pageUrl)) ?: return null
+        val items = parseList(props)
+        if (items.isEmpty()) return null
+        val pages = props.optInt("pages", 0)
+        val hasNext = pages == 0 || page < pages
+        return newHomePageResponse(request, items, hasNext)
+    }
+
+    override suspend fun search(query: String): List<SearchResponse> {
+        val q = query.trim().replace(Regex("\\s+"), "+")
+        if (q.isEmpty()) return emptyList()
+        val props = pageProps(fetch("$BASE_URL/search/$q")) ?: return emptyList()
+        return parseList(props)
+    }
+
+    override suspend fun load(url: String): LoadResponse? {
+        val props = pageProps(fetch(url)) ?: return null
+        return when {
+            url.contains("/pelicula/") -> loadMovie(url, props)
+            url.contains("/serie/") -> loadSeries(url, props)
+            else -> null
+        }
+    }
+
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit,
+    ): Boolean {
+        val props = pageProps(fetch(data)) ?: return false
+        val videos = props.optJSONObject("thisMovie")?.optJSONObject("videos")
+            ?: props.optJSONObject("episode")?.optJSONObject("videos")
+            ?: return false
+
+        var found = false
+        for ((key, label) in LANGUAGE_KEYS) {
+            val servers = videos.optJSONArray(key) ?: continue
+            for (i in 0 until servers.length()) {
+                val source = servers.optJSONObject(i) ?: continue
+                val result = source.optString("result").trim()
+                if (result.isEmpty()) continue
+                val quality = source.optString("quality")
+                val server = source.optString("cyberlocker")
+                val finalUrl = resolvePlayer(result) ?: continue
+                if (isBlocked(finalUrl)) continue
+
+                val ok = try {
+                    loadExtractor(finalUrl, "$BASE_URL/", subtitleCallback) { link ->
+                        val baseName = link.name.ifBlank { server.ifBlank { "Servidor" } }
+                        callback(LabeledLink(link, "$baseName · $label${qualitySuffix(quality)}"))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    false
+                }
+                if (ok) found = true
+            }
+        }
+        return found
+    }
+
+    private suspend fun loadMovie(url: String, props: JSONObject): LoadResponse? {
+        val movie = props.optJSONObject("thisMovie") ?: return null
+        val title = movie.optJSONObject("titles")?.optString("name")?.trim().orEmpty()
+        if (title.isEmpty()) return null
+
+        val poster = movie.optJSONObject("images")?.optString("poster")?.takeIf { it.isNotBlank() }
+        val plot = movie.optString("overview").takeIf { it.isNotBlank() }
+        val year = movie.optString("releaseDate").take(4).toIntOrNull()
+        val duration = movie.optInt("runtime", 0).takeIf { it > 0 }
+        val tags = readNames(movie, "genres")
+        val actors = readCast(movie)
+        val rate = readRate(movie)
+
+        return newMovieLoadResponse(title, url, TvType.Movie, dataUrl = url) {
+            this.posterUrl = poster
+            this.plot = plot
+            this.year = year
+            this.duration = duration
+            this.tags = tags
+            addActors(actors)
+            if (rate != null) addScore(rate.toString())
+        }
+    }
+
+    private suspend fun loadSeries(url: String, props: JSONObject): LoadResponse? {
+        val serie = props.optJSONObject("thisSerie") ?: return null
+        val title = serie.optJSONObject("titles")?.optString("name")?.trim().orEmpty()
+        if (title.isEmpty()) return null
+
+        val poster = serie.optJSONObject("images")?.optString("poster")?.takeIf { it.isNotBlank() }
+        val plot = serie.optString("overview").takeIf { it.isNotBlank() }
+        val year = serie.optString("releaseDate").take(4).toIntOrNull()
+        val tags = readNames(serie, "genres")
+        val actors = readCast(serie)
+        val rate = readRate(serie)
+
+        val episodes = ArrayList<Episode>()
+        val seasons = serie.optJSONArray("seasons")
+        if (seasons != null) {
+            for (si in 0 until seasons.length()) {
+                val season = seasons.optJSONObject(si) ?: continue
+                val seasonNumber = season.optInt("number", si + 1)
+                val eps = season.optJSONArray("episodes") ?: continue
+                for (ei in 0 until eps.length()) {
+                    val ep = eps.optJSONObject(ei) ?: continue
+                    val slug = ep.optJSONObject("slug") ?: continue
+                    val baseName = slug.optString("name").trim()
+                    if (baseName.isEmpty()) continue
+                    val s = slug.optString("season").ifBlank { seasonNumber.toString() }
+                    val e = slug.optString("episode").ifBlank { ep.optInt("number", ei + 1).toString() }
+                    val epNumber = ep.optInt("number", e.toIntOrNull() ?: (ei + 1))
+                    val epTitle = ep.optString("title").trim().ifBlank { "Temporada $s Episodio $e" }
+                    val epImage = ep.optString("image").takeIf { it.isNotBlank() }
+                    val release = ep.optString("releaseDate").takeIf { it.isNotBlank() }
+                    val epUrl = "$BASE_URL/episodio/$baseName-temporada-$s-episodio-$e"
+                    episodes.add(
+                        newEpisode(
+                            url = epUrl,
+                            initializer = {
+                                this.name = epTitle
+                                this.season = seasonNumber
+                                this.episode = epNumber
+                                this.posterUrl = epImage
+                                if (release != null) this.addDate(release)
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+
+        return newTvSeriesLoadResponse(title, url, TvType.TvSeries, episodes) {
+            this.posterUrl = poster
+            this.plot = plot
+            this.year = year
+            this.tags = tags
+            addActors(actors)
+            if (rate != null) addScore(rate.toString())
+        }
+    }
+
+    private fun parseList(props: JSONObject): List<SearchResponse> {
+        val movies = props.optJSONArray("movies") ?: return emptyList()
+        val out = ArrayList<SearchResponse>(movies.length())
+        for (i in 0 until movies.length()) {
+            val item = movies.optJSONObject(i) ?: continue
+            val title = item.optJSONObject("titles")?.optString("name")?.trim().orEmpty()
+            val slugName = item.optJSONObject("slug")?.optString("name")?.trim().orEmpty()
+            if (title.isEmpty() || slugName.isEmpty()) continue
+
+            val poster = item.optJSONObject("images")?.optString("poster")?.takeIf { it.isNotBlank() }
+            val urlSlug = item.optJSONObject("url")?.optString("slug").orEmpty()
+            if (urlSlug.startsWith("series/")) {
+                out.add(
+                    newTvSeriesSearchResponse(title, "$BASE_URL/serie/$slugName", TvType.TvSeries) {
+                        this.posterUrl = poster
+                    },
+                )
+            } else {
+                out.add(
+                    newMovieSearchResponse(title, "$BASE_URL/pelicula/$slugName", TvType.Movie) {
+                        this.posterUrl = poster
+                    },
+                )
+            }
+        }
+        return out
+    }
+
+    private fun pageProps(html: String): JSONObject? {
+        val raw = NEXT_DATA_REGEX.find(html)?.groupValues?.getOrNull(1) ?: return null
+        return try {
+            JSONObject(raw).getJSONObject("props").getJSONObject("pageProps")
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private suspend fun fetch(url: String, referer: String? = null): String {
+        val headers = buildMap {
+            put("Accept-Language", "es-ES,es;q=0.9")
+            if (referer != null) put("Referer", referer)
+        }
+        return app.get(url, headers = headers).text
+    }
+
+    private suspend fun resolvePlayer(result: String): String? {
+        if (!result.contains("player.php", true) && !result.contains("player.areshd.com", true)) {
+            return result
+        }
+        return try {
+            val match = PLAYER_URL_REGEX.find(fetch(result, referer = "$BASE_URL/"))?.groupValues?.getOrNull(1)
+            match?.replace("\\/", "/")?.trim()?.takeIf { it.startsWith("http") }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun isBlocked(url: String): Boolean =
+        url.contains("cinestart.", true) || url.contains("okru.cx", true)
+
+    private fun readNames(obj: JSONObject, arrayKey: String): List<String> {
+        val arr = obj.optJSONArray(arrayKey) ?: return emptyList()
+        val out = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val name = arr.optJSONObject(i)?.optString("name")?.trim().orEmpty()
+            if (name.isNotEmpty()) out.add(name)
+        }
+        return out
+    }
+
+    private fun readCast(obj: JSONObject): List<String> {
+        val arr = obj.optJSONObject("cast")?.optJSONArray("acting") ?: return emptyList()
+        val out = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val name = arr.optJSONObject(i)?.optString("name")?.trim().orEmpty()
+            if (name.isNotEmpty()) out.add(name)
+        }
+        return out
+    }
+
+    private fun readRate(obj: JSONObject): Double? {
+        val average = obj.optJSONObject("rate")?.optDouble("average", 0.0) ?: return null
+        return average.takeIf { it > 0.0 && !it.isNaN() }
+    }
+
+    private fun qualitySuffix(raw: String): String {
+        val q = raw.trim().uppercase()
+        return when {
+            q.isEmpty() -> ""
+            q.contains("4K") || q.contains("2160") -> " · 4K"
+            q.contains("FULL_HD") || q.contains("1080") || q == "FHD" -> " · 1080p"
+            q.contains("HD") || q.contains("720") -> " · 720p"
+            q.contains("SD") || q.contains("480") || q.contains("360") -> " · 480p"
+            else -> " · ${raw.trim()}"
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private class LabeledLink(original: ExtractorLink, displayName: String) : ExtractorLink(
+    source = original.source,
+    name = displayName,
+    url = original.url,
+    referer = original.referer,
+    quality = original.quality,
+    headers = original.headers,
+    extractorData = original.extractorData,
+    type = original.type,
+    audioTracks = original.audioTracks,
+)
