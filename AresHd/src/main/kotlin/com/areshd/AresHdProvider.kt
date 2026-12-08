@@ -19,12 +19,25 @@ import com.lagradost.cloudstream3.newMovieLoadResponse
 import com.lagradost.cloudstream3.newMovieSearchResponse
 import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
+import com.lagradost.cloudstream3.amap
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 private const val BASE_URL = "https://areshd.com"
+
+// Per-server extraction budget so one slow/dead host (e.g. netu connect reset) cannot
+// starve the remaining servers/languages inside the global 120s loadLinks timeout.
+private const val EXTRACT_TIMEOUT_MS = 20_000L
+
+private data class ServerEntry(
+    val result: String,
+    val label: String,
+    val server: String,
+    val quality: String,
+)
 
 private val NEXT_DATA_REGEX =
     Regex("""<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
@@ -104,32 +117,44 @@ class AresHdProvider : MainAPI() {
             ?: props.optJSONObject("episode")?.optJSONObject("videos")
             ?: return false
 
-        var found = false
+        val entries = ArrayList<ServerEntry>()
         for ((key, label) in LANGUAGE_KEYS) {
             val servers = videos.optJSONArray(key) ?: continue
             for (i in 0 until servers.length()) {
                 val source = servers.optJSONObject(i) ?: continue
                 val result = source.optString("result").trim()
                 if (result.isEmpty()) continue
-                val quality = source.optString("quality")
-                val server = source.optString("cyberlocker")
-                val finalUrl = resolvePlayer(result) ?: continue
-                if (isBlocked(finalUrl)) continue
+                entries.add(
+                    ServerEntry(
+                        result = result,
+                        label = label,
+                        server = source.optString("cyberlocker"),
+                        quality = source.optString("quality"),
+                    ),
+                )
+            }
+        }
+        if (entries.isEmpty()) return false
 
-                val ok = try {
+        // Resolve every server concurrently (bounded per-server timeout) instead of
+        // sequentially, so all languages are reached well within the global timeout.
+        val results = entries.amap { entry ->
+            withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
+                val finalUrl = resolvePlayer(entry.result) ?: return@withTimeoutOrNull false
+                if (isBlocked(finalUrl)) return@withTimeoutOrNull false
+                try {
                     loadExtractor(finalUrl, "$BASE_URL/", subtitleCallback) { link ->
-                        val baseName = link.name.ifBlank { server.ifBlank { "Servidor" } }
-                        callback(LabeledLink(link, "$baseName · $label${qualitySuffix(quality)}"))
+                        val baseName = link.name.ifBlank { entry.server.ifBlank { "Servidor" } }
+                        callback(LabeledLink(link, "$baseName · ${entry.label}${qualitySuffix(entry.quality)}"))
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     false
                 }
-                if (ok) found = true
-            }
+            } ?: false
         }
-        return found
+        return results.any { it }
     }
 
     private suspend fun loadMovie(url: String, props: JSONObject): LoadResponse? {

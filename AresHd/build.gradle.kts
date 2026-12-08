@@ -1,8 +1,10 @@
 dependencies {
+    // Provided by the CloudStream runtime; compileOnly so it is not bundled into the .cs3.
+    compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.1")
 }
 
 // Use an integer for version numbers
-version = 1
+version = 2
 
 cloudstream {
     description = "AresHd: peliculas y series en espanol (latino, castellano y subtitulado)."
