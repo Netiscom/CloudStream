@@ -1,26 +1,49 @@
-# AresHd — CloudStream plugin
+# CloudStream plugins — AresHd, Pelisflix y HomeCine
 
-Plugin de CloudStream para [areshd.com](https://areshd.com): películas y series en
-español (latino, castellano y subtitulado).
+Plugins de CloudStream con películas y series en español (latino, castellano y
+subtitulado).
 
-## Proveedor
+## Proveedores
 
-- `AresHdProvider` (`com.areshd`): `MainAPI` con página principal (Películas, Series y 12
-  géneros), búsqueda y carga de enlaces multi-servidor.
+### AresHd
+
+- `AresHdProvider` (`com.areshd`) para [areshd.com](https://areshd.com): `MainAPI` con página
+  principal (Películas, Series y 12 géneros), búsqueda y carga de enlaces multi-servidor.
 - Los datos de Next.js se extraen de `__NEXT_DATA__` y se parsean con `org.json`.
 - Los enlaces se resuelven vía `player.php` y `loadExtractor`; se etiqueta cada enlace con
   idioma y calidad.
 
+### Pelisflix
+
+- `PelisflixProvider` (`com.pelisflix`) para pelisflix.bio: página principal, búsqueda y
+  detalle con temporadas/episodios.
+- Los servidores se resuelven en paralelo con timeout por servidor.
+
+### HomeCine
+
+- `HomeCineProvider` (`com.homecine`) para [homecine.to](https://www3.homecine.to):
+  Películas, Series, géneros y búsqueda parseados con Jsoup.
+- Detalle con sinopsis, año, duración, rating, géneros, reparto y episodios por temporada.
+- `loadLinks` extrae todos los servidores del reproductor en paralelo (`amap`), con etiqueta
+  de idioma/calidad y timeout de 20 s por servidor.
+
 ## Compilar
 
-Requiere JDK 21 (AGP 8.7.3) y el Android SDK.
+Requiere JDK 21 (AGP 8.7.3), el Android SDK y Gradle 8.12. Si el JDK por defecto de tu
+equipo es incompatible (por ejemplo JBR 25), indícalo por entorno:
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\openjdk\jdk-21.0.8'
 .\gradlew.bat make
 ```
 
-El `.cs3` resultante queda en `AresHd/build/`.
+O de forma permanente, sin tocar el repo, en `~/.gradle/gradle.properties`:
+
+```properties
+org.gradle.java.home=C:/Program Files/Android/openjdk/jdk-21.0.8
+```
+
+Los `.cs3` resultantes quedan en `AresHd/build/`, `Pelisflix/build/` y `HomeCine/build/`.
 
 ## Distribución
 
@@ -37,4 +60,4 @@ Las versiones nuevas de CloudStream requieren el `manifest.json`; las antiguas p
 usando `.../builds/plugins.json` directamente.
 
 > El primer push debe incluir las ramas `main` y `builds` (esta última ya viene sembrada
-> con `AresHd.cs3` y `plugins.json`); el workflow necesita que `builds` exista en el remoto.
+> con los artefactos); el workflow necesita que `builds` exista en el remoto.
