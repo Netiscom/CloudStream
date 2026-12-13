@@ -59,6 +59,43 @@ private val GENERIC_NON_DETAIL_PATHS = setOf(
     "feed",
 )
 
+// Full genre catalogue exposed by the site menu. Two labels repeat on purpose:
+// homecine.to keeps separate taxonomies ("Comedia" = movies only, "Comedia (s)" = mixed).
+private val GENRE_ROWS: List<Pair<String, String>> = listOf(
+    "Acción" to "accion",
+    "Action & Adventure" to "action-adventure",
+    "Animación" to "animacion",
+    "Aventura" to "aventura",
+    "Bélica" to "belica",
+    "Biografía" to "biografia",
+    "Ciencia ficción" to "ciencia-ficcion",
+    "Comedia" to "peliculas-de-comedia",
+    "Comedia (s)" to "comedia",
+    "Crimen" to "crimen",
+    "Deporte" to "deporte",
+    "Drama" to "drama",
+    "Familia" to "familia",
+    "Fantasía" to "fantasia",
+    "Guerra" to "guerra",
+    "Historia" to "historia",
+    "Misterio" to "misterio",
+    "Música" to "musica",
+    "Película de TV" to "pelicula-de-tv",
+    "Romance" to "romance",
+    "Sci-Fi & Fantasy" to "sci-fi-fantasy",
+    "Soap" to "soap",
+    "Suspense" to "suspense",
+    "Talk" to "talk",
+    "Terror" to "terror",
+    "War & Politics" to "war-politics",
+    "Western" to "western",
+)
+
+// Years the site itself lists in its release-year filter. The range is sparse
+// (several decades only have a handful of years), so it is kept explicit.
+private val RELEASE_YEARS: List<Int> =
+    (2026 downTo 1950) + (1947 downTo 1939) + listOf(1937, 1933, 1931, 1930, 1922)
+
 private data class ServerEntry(
     val url: String,
     val label: String,
@@ -76,14 +113,16 @@ class HomeCineProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
     override val hasMainPage = true
 
-    override val mainPage = listOf(
-        MainPageData(name = "Películas", data = "$BASE_URL/peliculas-nuevas/"),
-        MainPageData(name = "Series", data = "$BASE_URL/series/"),
-        MainPageData(name = "Acción", data = "$BASE_URL/genre/accion"),
-        MainPageData(name = "Comedia", data = "$BASE_URL/genre/peliculas-de-comedia"),
-        MainPageData(name = "Drama", data = "$BASE_URL/genre/drama"),
-        MainPageData(name = "Ciencia Ficción", data = "$BASE_URL/genre/ciencia-ficcion"),
-    )
+    override val mainPage = buildList {
+        add(MainPageData(name = "Películas", data = "$BASE_URL/peliculas-nuevas/"))
+        add(MainPageData(name = "Series", data = "$BASE_URL/series/"))
+        GENRE_ROWS.forEach { (label, slug) ->
+            add(MainPageData(name = label, data = "$BASE_URL/genre/$slug"))
+        }
+        RELEASE_YEARS.forEach { year ->
+            add(MainPageData(name = "Año $year", data = "$BASE_URL/release-year/$year"))
+        }
+    }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
         return try {
