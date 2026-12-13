@@ -39,17 +39,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Probe Maven repositories
-        run: |
-          for u in \
-            "https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.1-jre/guava-32.0.1-jre.pom" \
-            "https://repo1.maven.org/maven2/com/google/guava/guava/32.0.1-jre/guava-32.0.1-jre.pom" \
-            "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/8.7.3/gradle-8.7.3.pom" \
-            "https://jitpack.io/org/ow2/asm/asm/9.6/asm-9.6.pom"; do
-            code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 30 "$u" || echo "curl-failed")
-            echo "PROBE $code $u"
-          done
-
       - name: Build Plugins
         run: |
           cd $GITHUB_WORKSPACE/src
