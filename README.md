@@ -68,3 +68,35 @@ usando `.../builds/plugins.json` directamente.
 
 > El primer push debe incluir las ramas `main` y `builds` (esta última ya viene sembrada
 > con los artefactos); el workflow necesita que `builds` exista en el remoto.
+
+## Si tu ISP bloquea los sitios
+
+Algunos proveedores de internet bloquean los dominios de los sitios (`areshd.com`,
+`pelisflix.bio`, `homecine.to`) y de los servidores de video. El síntoma típico es que el
+navegador no abre la web, se queda cargando o da error de conexión, y en CloudStream el
+proveedor no devuelve resultados o los enlaces fallan aunque el resto de la app funcione.
+
+La solución más simple es usar la app oficial y gratuita de Cloudflare, **1.1.1.1 con WARP**,
+que cifra y enruta el tráfico para que el ISP no pueda filtrarlo por dominio:
+
+- **Android / iOS**: instala `1.1.1.1: Faster Internet` desde Play Store o App Store
+  (autor: Cloudflare).
+- **Windows / macOS / Linux**: descárgala en <https://1.1.1.1/> o <https://one.one.one.one/>.
+
+Pasos:
+
+1. Abre la app y activa el interruptor principal.
+2. Elige el modo **WARP** (no solo "1.1.1.1"), que es el que evita el bloqueo; el modo
+   "1.1.1.1" solo cambia el DNS y sirve cuando el bloqueo es únicamente por DNS.
+3. Comprueba que la app indique "Conectado" y abre el sitio en el navegador del dispositivo.
+4. Vuelve a CloudStream y recarga el proveedor; no hace falta cambiar nada en el plugin.
+
+Notas:
+
+- WARP puede reducir algo la velocidad; desactívalo cuando no lo necesites.
+- En Android conviene activarlo también si usas datos móviles, porque el bloqueo suele
+  aplicarse tanto en wifi como en la red móvil.
+- Si el bloqueo afecta solo a los servidores de video, WARP también los cubre porque cifra
+  todo el tráfico de la app.
+- Estas apps no sustituyen al plugin: si el sitio cambia de dominio, el proveedor tendrá que
+  actualizarse igualmente.
