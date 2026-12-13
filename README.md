@@ -22,7 +22,8 @@ subtitulado).
 ### HomeCine
 
 - `HomeCineProvider` (`com.homecine`) para [homecine.to](https://www3.homecine.to):
-  Películas, Series, todos los géneros y películas por año, más búsqueda, parseados con Jsoup.
+  Películas, Series, todos los géneros separados por películas y series, y películas por
+  año, más búsqueda, parseados con Jsoup.
 - Detalle con sinopsis, año, duración, rating, géneros, reparto y episodios por temporada.
 - `loadLinks` extrae todos los servidores del reproductor en paralelo (`amap`), con etiqueta
   de idioma/calidad y timeout de 20 s por servidor.

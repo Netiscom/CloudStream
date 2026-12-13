@@ -59,8 +59,11 @@ private val GENERIC_NON_DETAIL_PATHS = setOf(
     "feed",
 )
 
-// Full genre catalogue exposed by the site menu. Two labels repeat on purpose:
-// homecine.to keeps separate taxonomies ("Comedia" = movies only, "Comedia (s)" = mixed).
+// Full genre catalogue exposed by the site menu. The /genre/<slug> pages mix
+// movies and series, so every entry is browsed twice through the post-type
+// filters: /peliculas-nuevas?tax_category[]=<slug> and /series?tax_category[]=<slug>.
+// Two labels repeat on purpose: homecine.to keeps separate taxonomies
+// ("Comedia" and "Comedia (s)" are different terms with different content).
 private val GENRE_ROWS: List<Pair<String, String>> = listOf(
     "Acción" to "accion",
     "Action & Adventure" to "action-adventure",
@@ -91,6 +94,10 @@ private val GENRE_ROWS: List<Pair<String, String>> = listOf(
     "Western" to "western",
 )
 
+// These taxonomies only exist for TV series; the movie filter for them is empty
+// (verified against the site), so no "Películas:" row is generated for them.
+private val SERIES_ONLY_GENRES = setOf("sci-fi-fantasy", "soap", "talk", "war-politics")
+
 // Years the site itself lists in its release-year filter. The range is sparse
 // (several decades only have a handful of years), so it is kept explicit.
 private val RELEASE_YEARS: List<Int> =
@@ -117,7 +124,20 @@ class HomeCineProvider : MainAPI() {
         add(MainPageData(name = "Películas", data = "$BASE_URL/peliculas-nuevas/"))
         add(MainPageData(name = "Series", data = "$BASE_URL/series/"))
         GENRE_ROWS.forEach { (label, slug) ->
-            add(MainPageData(name = label, data = "$BASE_URL/genre/$slug"))
+            if (slug !in SERIES_ONLY_GENRES) {
+                add(
+                    MainPageData(
+                        name = "Películas: $label",
+                        data = "$BASE_URL/peliculas-nuevas?tax_category%5B%5D=$slug",
+                    ),
+                )
+            }
+            add(
+                MainPageData(
+                    name = "Series: $label",
+                    data = "$BASE_URL/series?tax_category%5B%5D=$slug",
+                ),
+            )
         }
         RELEASE_YEARS.forEach { year ->
             add(MainPageData(name = "Año $year", data = "$BASE_URL/release-year/$year"))
@@ -199,8 +219,13 @@ class HomeCineProvider : MainAPI() {
 
     private fun buildPageUrl(data: String, page: Int): String {
         if (page <= 1) return data
-        val clean = data.replace(Regex("/page/\\d+/?$"), "/").trimEnd('/')
-        return "$clean/page/$page"
+        // Filter pages carry a query string, and the site expects the page segment
+        // before it: /peliculas-nuevas/page/2?tax_category[]=accion
+        val queryStart = data.indexOf('?')
+        val path = if (queryStart >= 0) data.substring(0, queryStart) else data
+        val query = if (queryStart >= 0) data.substring(queryStart) else ""
+        val clean = path.replace(Regex("/page/\\d+/?$"), "/").trimEnd('/')
+        return "$clean/page/$page$query"
     }
 
     private fun hasNextPage(doc: Document, page: Int): Boolean {
