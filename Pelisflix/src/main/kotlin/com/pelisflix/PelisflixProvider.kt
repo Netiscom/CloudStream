@@ -35,12 +35,10 @@ import java.net.URLEncoder
 
 private const val BASE_URL = "https://pelisflix.bio"
 
-// Per-server extraction budget so one slow/dead host cannot starve the rest inside the
-// global loadLinks timeout.
 private const val EXTRACT_TIMEOUT_MS = 18_000L
 
 private const val USER_AGENT =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
 private data class ServerEntry(
     val url: String,
@@ -69,26 +67,45 @@ class PelisflixProvider : MainAPI() {
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val doc = fetchDoc(buildPageUrl(request.data, page))
-        val items = parseCards(doc)
-        if (items.isEmpty()) return null
-        return newHomePageResponse(request, items, hasNextPage(doc, page))
+        return try {
+            val doc = fetchDoc(buildPageUrl(request.data, page)) ?: return null
+            val items = parseCards(doc)
+            if (items.isEmpty()) return null
+            newHomePageResponse(request, items, hasNextPage(doc, page))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        val url = "$BASE_URL/?s=" + URLEncoder.encode(q, "UTF-8")
-        return parseCards(fetchDoc(url))
+        return try {
+            val q = query.trim()
+            if (q.isEmpty()) return emptyList()
+            val url = "$BASE_URL/?s=" + URLEncoder.encode(q, "UTF-8")
+            val doc = fetchDoc(url) ?: return emptyList()
+            parseCards(doc)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        val doc = fetchDoc(url)
-        val item = readCurrentItem(doc)
-        return when {
-            url.contains("/serie/") -> loadSeries(url, doc, item)
-            url.contains("/pelicula/") -> loadMovie(url, doc, item)
-            else -> null
+        return try {
+            val doc = fetchDoc(url) ?: return null
+            val item = readCurrentItem(doc)
+            when {
+                url.contains("/serie/") -> loadSeries(url, doc, item)
+                url.contains("/pelicula/") -> loadMovie(url, doc, item)
+                else -> null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -98,22 +115,28 @@ class PelisflixProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
-        val doc = fetchDoc(data)
-        val servers = readServers(doc)
-        if (servers.isEmpty()) return false
+        return try {
+            val doc = fetchDoc(data) ?: return false
+            val servers = readServers(doc)
+            if (servers.isEmpty()) return false
 
-        val results = servers.amap { server ->
-            withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
-                try {
-                    resolveServer(server, data, subtitleCallback, callback)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    false
-                }
-            } ?: false
+            val results = servers.amap { server ->
+                withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
+                    try {
+                        resolveServer(server, data, subtitleCallback, callback)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    }
+                } ?: false
+            }
+            results.any { it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
-        return results.any { it }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -121,27 +144,33 @@ class PelisflixProvider : MainAPI() {
     // ---------------------------------------------------------------------------------------
 
     private fun buildPageUrl(data: String, page: Int): String {
-        if (page <= 1) return data
-        val queryIndex = data.indexOf('?')
+        val cleanData = data.replace(Regex("/page/\\d+/?", RegexOption.IGNORE_CASE), "/")
+        if (page <= 1) return cleanData
+        val queryIndex = cleanData.indexOf('?')
         return if (queryIndex >= 0) {
-            val path = data.substring(0, queryIndex).trimEnd('/')
-            val query = data.substring(queryIndex)
+            val path = cleanData.substring(0, queryIndex).trimEnd('/')
+            val query = cleanData.substring(queryIndex)
             "$path/page/$page/$query"
         } else {
-            data.trimEnd('/') + "/page/$page/"
+            val path = cleanData.trimEnd('/')
+            "$path/page/$page/"
         }
     }
 
     private fun hasNextPage(doc: Document, page: Int): Boolean {
         val next = page + 1
-        return doc.select("nav.pagination a[href]").any { it.attr("href").contains("/page/$next/") }
+        return doc.select("nav.pagination a[href], .pagination a[href], a.next[href]").any { element ->
+            val href = element.attr("href")
+            href.contains("/page/$next") || href.contains("page/$next") || href.contains("page=$next")
+        }
     }
 
     private fun parseCards(root: Element): List<SearchResponse> {
         val out = ArrayList<SearchResponse>()
-        for (card in root.select("article.card")) {
+        for (card in root.select("article.card, article.item, div.poster")) {
             val anchor = card.selectFirst("h3 a[href]")
                 ?: card.selectFirst("a.poster[href]")
+                ?: card.selectFirst("a[href]")
                 ?: continue
             val href = absolutize(anchor.attr("href"))
             val isSeries = href.contains("/serie/")
@@ -149,7 +178,9 @@ class PelisflixProvider : MainAPI() {
             if (!isSeries && !isMovie) continue
 
             val title = (card.selectFirst("h3 a")?.text()
-                ?: anchor.attr("aria-label"))
+                ?: card.selectFirst("h3")?.text()
+                ?: anchor.attr("aria-label")
+                ?: anchor.attr("title"))
                 .replace(Regex("^Ver detalles de\\s*", RegexOption.IGNORE_CASE), "")
                 .trim()
             if (title.isEmpty()) continue
@@ -170,11 +201,11 @@ class PelisflixProvider : MainAPI() {
                 )
             }
         }
-        return out
+        return out.distinctBy { it.url }
     }
 
     private fun parseRelated(doc: Document): List<SearchResponse>? {
-        val section = doc.selectFirst("#tab-related") ?: return null
+        val section = doc.selectFirst("#tab-related, #single-rel") ?: return null
         return parseCards(section).ifEmpty { null }
     }
 
@@ -187,7 +218,7 @@ class PelisflixProvider : MainAPI() {
             ?: item?.optString("title")?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
 
-        val metadata = doc.selectFirst(".metadata")
+        val metadata = doc.selectFirst(".metadata, .extra-info")
         val year = item?.optString("year")?.toIntOrNull() ?: extractYear(metadata?.text())
         val rating = metadata?.selectFirst(".rating")?.text()?.let { parseRating(it) }
             ?: item?.optString("rating")?.toDoubleOrNull()?.takeIf { it > 0.0 }
@@ -214,7 +245,7 @@ class PelisflixProvider : MainAPI() {
             ?: item?.optString("title")?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
 
-        val metadata = doc.selectFirst(".metadata")
+        val metadata = doc.selectFirst(".metadata, .extra-info")
         val year = item?.optString("year")?.toIntOrNull() ?: extractYear(metadata?.text())
         val rating = metadata?.selectFirst(".rating")?.text()?.let { parseRating(it) }
             ?: item?.optString("rating")?.toDoubleOrNull()?.takeIf { it > 0.0 }
@@ -242,7 +273,7 @@ class PelisflixProvider : MainAPI() {
     }
 
     private fun readPlot(doc: Document): String? {
-        val description = doc.selectFirst("p.description")?.text()?.trim().orEmpty()
+        val description = doc.selectFirst("p.description, .sinopsis p")?.text()?.trim().orEmpty()
         val about = doc.selectFirst("#tab-about p.muted")?.text()?.trim().orEmpty()
         val plot = description.ifBlank { about }
         if (plot.isBlank()) return null
@@ -251,7 +282,7 @@ class PelisflixProvider : MainAPI() {
     }
 
     private fun readAbout(doc: Document): AboutInfo {
-        val section = doc.selectFirst("#tab-about") ?: return AboutInfo(emptyList(), emptyList())
+        val section = doc.selectFirst("#tab-about, #info") ?: return AboutInfo(emptyList(), emptyList())
         val cast = ArrayList<String>()
         val genres = ArrayList<String>()
 
@@ -299,20 +330,46 @@ class PelisflixProvider : MainAPI() {
 
     private fun parseEpisodes(doc: Document): List<Episode> {
         val out = ArrayList<Episode>()
-        for (panel in doc.select("[data-season-panel]")) {
-            val fallbackSeason = panel.attr("data-season-panel").toIntOrNull() ?: 1
-            for (a in panel.select("a.episode[href]")) {
+        val seasonPanels = doc.select("[data-season-panel], .season-panel, div[id^=season-], #seasons .tab-pane, #seasons .se-c")
+
+        if (seasonPanels.isNotEmpty()) {
+            for ((panelIndex, panel) in seasonPanels.withIndex()) {
+                val seasonAttr = panel.attr("data-season-panel").ifBlank { panel.attr("id") }
+                val seasonNumber = Regex("""\d+""").find(seasonAttr)?.value?.toIntOrNull()
+                    ?: (panelIndex + 1)
+
+                var episodeCountInSeason = 0
+                val episodeLinks = panel.select("a.episode[href], .episodios li a[href], a[href*=/episodio/]")
+                for (a in episodeLinks) {
+                    episodeCountInSeason++
+                    val href = absolutize(a.attr("href"))
+                    val small = a.selectFirst("small")?.text()?.trim().orEmpty()
+                    val rawTitle = a.selectFirst("b, .title, span")?.text()?.trim().orEmpty()
+
+                    val (season, episode) = extractSeasonEpisode(href, small, rawTitle, seasonNumber, episodeCountInSeason)
+                    val name = cleanEpisodeTitle(rawTitle, episode)
+                    val thumb = a.selectFirst("img[src]")?.attr("src")?.let { absolutize(it) }
+
+                    out.add(
+                        newEpisode(url = href, initializer = {
+                            this.name = name
+                            this.season = season
+                            this.episode = episode
+                            this.posterUrl = thumb
+                        }),
+                    )
+                }
+            }
+        } else {
+            val allEpisodes = doc.select("a.episode[href], a[href*=/episodio/]")
+            var fallbackEpCount = 0
+            for (a in allEpisodes) {
+                fallbackEpCount++
                 val href = absolutize(a.attr("href"))
                 val small = a.selectFirst("small")?.text()?.trim().orEmpty()
-                val se = Regex("T(\\d+)\\s*[:.]\\s*E(\\d+)").find(small)
-                val urlSe = Regex("(\\d+)x(\\d+)").find(href)
-                val season = se?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: urlSe?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: fallbackSeason
-                val episode = se?.groupValues?.getOrNull(2)?.toIntOrNull()
-                    ?: urlSe?.groupValues?.getOrNull(2)?.toIntOrNull()
-                    ?: (out.size + 1)
-                val rawTitle = a.selectFirst("b")?.text()?.trim().orEmpty()
+                val rawTitle = a.selectFirst("b, .title, span")?.text()?.trim().orEmpty()
+
+                val (season, episode) = extractSeasonEpisode(href, small, rawTitle, 1, fallbackEpCount)
                 val name = cleanEpisodeTitle(rawTitle, episode)
                 val thumb = a.selectFirst("img[src]")?.attr("src")?.let { absolutize(it) }
 
@@ -327,6 +384,49 @@ class PelisflixProvider : MainAPI() {
             }
         }
         return out.distinctBy { it.data }
+    }
+
+    private fun extractSeasonEpisode(
+        href: String,
+        smallText: String,
+        titleText: String,
+        fallbackSeason: Int,
+        fallbackEpisode: Int,
+    ): Pair<Int, Int> {
+        val combinedText = "$smallText $titleText"
+        // Pattern 1: T1 : E2 or T1.E2 or T1 E2
+        val matchT = Regex("""T(\d+)\s*[:.]?\s*E(\d+)""", RegexOption.IGNORE_CASE).find(combinedText)
+        if (matchT != null) {
+            val s = matchT.groupValues[1].toIntOrNull()
+            val e = matchT.groupValues[2].toIntOrNull()
+            if (s != null && e != null) return Pair(s, e)
+        }
+
+        // Pattern 2: 1x2 or 1x02 in href or combined text
+        val matchX = Regex("""(\d+)\s*x\s*(\d+)""", RegexOption.IGNORE_CASE).find(href)
+            ?: Regex("""(\d+)\s*x\s*(\d+)""", RegexOption.IGNORE_CASE).find(combinedText)
+        if (matchX != null) {
+            val s = matchX.groupValues[1].toIntOrNull()
+            val e = matchX.groupValues[2].toIntOrNull()
+            if (s != null && e != null) return Pair(s, e)
+        }
+
+        // Pattern 3: temporada-1-episodio-2 or season-1-episode-2 in href
+        val matchSlug = Regex("""(?:temporada|season)-(\d+)-(?:episodio|episode)-(\d+)""", RegexOption.IGNORE_CASE).find(href)
+        if (matchSlug != null) {
+            val s = matchSlug.groupValues[1].toIntOrNull()
+            val e = matchSlug.groupValues[2].toIntOrNull()
+            if (s != null && e != null) return Pair(s, e)
+        }
+
+        // Pattern 4: E2 or Episodio 2 in combined text
+        val matchEpOnly = Regex("""(?:E|Episodio)\s*(\d+)""", RegexOption.IGNORE_CASE).find(combinedText)
+        if (matchEpOnly != null) {
+            val e = matchEpOnly.groupValues[1].toIntOrNull()
+            if (e != null) return Pair(fallbackSeason, e)
+        }
+
+        return Pair(fallbackSeason, fallbackEpisode)
     }
 
     private fun cleanEpisodeTitle(raw: String, episodeNumber: Int): String {
@@ -349,7 +449,7 @@ class PelisflixProvider : MainAPI() {
             if (seen.add(url)) out.add(ServerEntry(url, language))
         }
         if (out.isEmpty()) {
-            val src = doc.selectFirst("iframe#player-frame[src]")?.attr("src")?.trim()
+            val src = doc.selectFirst("iframe#player-frame[src], iframe[src*=/iframe/], iframe[src*=/watch/]")?.attr("src")?.trim()
             if (!src.isNullOrEmpty() && src.startsWith("http")) out.add(ServerEntry(src, "1"))
         }
         return out
@@ -364,13 +464,11 @@ class PelisflixProvider : MainAPI() {
         val url = server.url
         val label = languageLabel(server.languageId)
 
-        // Wrapped embed: https://nupload.my/iframe/?url=<encoded target> -> the real host (e.g. voe.sx).
         val embedded = queryParam(url, "url")
         if (!embedded.isNullOrBlank() && embedded.startsWith("http")) {
             return extract(embedded, url, label, subtitleCallback, callback)
         }
 
-        // Wrapped player: https://nupload.my/watch/<id> -> obfuscated page that exposes an HLS master.
         if (url.contains("nupload.", ignoreCase = true) && url.contains("/watch/", ignoreCase = true)) {
             val hls = resolveNuploadHls(url, pageUrl) ?: return false
             callback(buildHlsLink("Nupload · $label", hls, url))
@@ -388,49 +486,50 @@ class PelisflixProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         var found = false
-        loadExtractor(url, referer, subtitleCallback) { link ->
-            found = true
-            callback(LabeledLink(link, "${link.name.ifBlank { "Servidor" }} · $label"))
+        try {
+            loadExtractor(url, referer, subtitleCallback) { link ->
+                found = true
+                callback(LabeledLink(link, "${link.name.ifBlank { "Servidor" }} · $label"))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            found = false
         }
         return found
     }
 
     private suspend fun resolveNuploadHls(watchUrl: String, pageUrl: String): String? {
-        val html = app.get(
-            watchUrl,
-            headers = mapOf(
-                "Accept-Language" to "es-ES,es;q=0.9",
-                "Referer" to pageUrl,
-                "User-Agent" to USER_AGENT,
-            ),
-        ).text
-
-        val decoded = decodeNuploadBase(html) ?: return null
-        val token = decodeNuploadToken(html) ?: return null
-        val master = "${decoded}?s=$token"
-
         return try {
+            val html = app.get(
+                watchUrl,
+                headers = mapOf(
+                    "User-Agent" to USER_AGENT,
+                    "Accept-Language" to "es-ES,es;q=0.9",
+                    "Referer" to pageUrl,
+                ),
+            ).text
+
+            val decoded = decodeNuploadBase(html) ?: return null
+            val token = decodeNuploadToken(html) ?: return null
+            val master = "${decoded}?s=$token"
+
             val resolved = app.get(
                 master,
                 allowRedirects = true,
                 headers = mapOf(
-                    "Referer" to watchUrl,
                     "User-Agent" to USER_AGENT,
+                    "Referer" to watchUrl,
                 ),
             ).url
             resolved.takeIf { it.startsWith("http") } ?: master
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            master
+            null
         }
     }
 
-    /**
-     * The nupload watch page builds the stream base url with:
-     *   var OUT = ""; ARR.forEach(function (v) { OUT += String.fromCharCode(parseInt(atob(v).replace(/\D/g,'')) - 4457660); });
-     * Variable names are randomized, so resolve them by structure.
-     */
     private fun decodeNuploadBase(html: String): String? {
         val build = Regex("""var\s+(\w+)\s*=\s*""\s*;\s*(\w+)\.forEach""").find(html) ?: return null
         val arrayVar = build.groupValues[2]
@@ -468,9 +567,9 @@ class PelisflixProvider : MainAPI() {
         referer = referer,
         quality = Qualities.Unknown.value,
         headers = mapOf(
+            "User-Agent" to USER_AGENT,
             "Referer" to referer,
             "Origin" to "https://nupload.my",
-            "User-Agent" to USER_AGENT,
         ),
         type = ExtractorLinkType.M3U8,
     )
@@ -484,15 +583,23 @@ class PelisflixProvider : MainAPI() {
     // Helpers
     // ---------------------------------------------------------------------------------------
 
-    private suspend fun fetchDoc(url: String): Document {
-        val html = app.get(
-            url,
-            headers = mapOf(
-                "Accept-Language" to "es-ES,es;q=0.9",
-                "User-Agent" to USER_AGENT,
-            ),
-        ).text
-        return Jsoup.parse(html, BASE_URL)
+    private suspend fun fetchDoc(url: String): Document? {
+        return try {
+            val absoluteUrl = absolutize(url)
+            val html = app.get(
+                absoluteUrl,
+                headers = mapOf(
+                    "User-Agent" to USER_AGENT,
+                    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                    "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8",
+                ),
+            ).text
+            Jsoup.parse(html, BASE_URL)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun readCurrentItem(doc: Document): JSONObject? {
@@ -555,9 +662,13 @@ private class LabeledLink(original: ExtractorLink, displayName: String) : Extrac
     source = original.source,
     name = displayName,
     url = original.url,
-    referer = original.referer,
+    referer = original.referer.ifBlank { BASE_URL },
     quality = original.quality,
-    headers = original.headers,
+    headers = buildMap {
+        putAll(original.headers)
+        if (!containsKey("User-Agent")) put("User-Agent", USER_AGENT)
+        if (!containsKey("Referer")) put("Referer", original.referer.ifBlank { BASE_URL })
+    },
     extractorData = original.extractorData,
     type = original.type,
     audioTracks = original.audioTracks,

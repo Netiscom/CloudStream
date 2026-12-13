@@ -28,6 +28,9 @@ import org.json.JSONObject
 
 private const val BASE_URL = "https://areshd.com"
 
+private const val USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
 // Per-server extraction budget so one slow/dead host (e.g. netu connect reset) cannot
 // starve the remaining servers/languages inside the global 120s loadLinks timeout.
 private const val EXTRACT_TIMEOUT_MS = 20_000L
@@ -81,28 +84,52 @@ class AresHdProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val pageUrl = if (page <= 1) request.data else "${request.data}/pagina/$page"
-        val props = pageProps(fetch(pageUrl)) ?: return null
-        val items = parseList(props)
-        if (items.isEmpty()) return null
-        val pages = props.optInt("pages", 0)
-        val hasNext = pages == 0 || page < pages
-        return newHomePageResponse(request, items, hasNext)
+        return try {
+            val pageUrl = if (page <= 1) request.data else "${request.data}/pagina/$page"
+            val html = fetch(pageUrl)
+            if (html.isEmpty()) return null
+            val props = pageProps(html) ?: return null
+            val items = parseList(props)
+            if (items.isEmpty()) return null
+            val pages = props.optInt("pages", 0)
+            val hasNext = pages == 0 || page < pages
+            newHomePageResponse(request, items, hasNext)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val q = query.trim().replace(Regex("\\s+"), "+")
-        if (q.isEmpty()) return emptyList()
-        val props = pageProps(fetch("$BASE_URL/search/$q")) ?: return emptyList()
-        return parseList(props)
+        return try {
+            val q = query.trim().replace(Regex("\\s+"), "+")
+            if (q.isEmpty()) return emptyList()
+            val html = fetch("$BASE_URL/search/$q")
+            if (html.isEmpty()) return emptyList()
+            val props = pageProps(html) ?: return emptyList()
+            parseList(props)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        val props = pageProps(fetch(url)) ?: return null
-        return when {
-            url.contains("/pelicula/") -> loadMovie(url, props)
-            url.contains("/serie/") -> loadSeries(url, props)
-            else -> null
+        return try {
+            val html = fetch(url)
+            if (html.isEmpty()) return null
+            val props = pageProps(html) ?: return null
+            when {
+                url.contains("/pelicula/") -> loadMovie(url, props)
+                url.contains("/serie/") -> loadSeries(url, props)
+                else -> null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -112,49 +139,55 @@ class AresHdProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
-        val props = pageProps(fetch(data)) ?: return false
-        val videos = props.optJSONObject("thisMovie")?.optJSONObject("videos")
-            ?: props.optJSONObject("episode")?.optJSONObject("videos")
-            ?: return false
+        return try {
+            val html = fetch(data)
+            if (html.isEmpty()) return false
+            val props = pageProps(html) ?: return false
+            val videos = props.optJSONObject("thisMovie")?.optJSONObject("videos")
+                ?: props.optJSONObject("episode")?.optJSONObject("videos")
+                ?: return false
 
-        val entries = ArrayList<ServerEntry>()
-        for ((key, label) in LANGUAGE_KEYS) {
-            val servers = videos.optJSONArray(key) ?: continue
-            for (i in 0 until servers.length()) {
-                val source = servers.optJSONObject(i) ?: continue
-                val result = source.optString("result").trim()
-                if (result.isEmpty()) continue
-                entries.add(
-                    ServerEntry(
-                        result = result,
-                        label = label,
-                        server = source.optString("cyberlocker"),
-                        quality = source.optString("quality"),
-                    ),
-                )
-            }
-        }
-        if (entries.isEmpty()) return false
-
-        // Resolve every server concurrently (bounded per-server timeout) instead of
-        // sequentially, so all languages are reached well within the global timeout.
-        val results = entries.amap { entry ->
-            withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
-                val finalUrl = resolvePlayer(entry.result) ?: return@withTimeoutOrNull false
-                if (isBlocked(finalUrl)) return@withTimeoutOrNull false
-                try {
-                    loadExtractor(finalUrl, "$BASE_URL/", subtitleCallback) { link ->
-                        val baseName = link.name.ifBlank { entry.server.ifBlank { "Servidor" } }
-                        callback(LabeledLink(link, "$baseName · ${entry.label}${qualitySuffix(entry.quality)}"))
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    false
+            val entries = ArrayList<ServerEntry>()
+            for ((key, label) in LANGUAGE_KEYS) {
+                val servers = videos.optJSONArray(key) ?: continue
+                for (i in 0 until servers.length()) {
+                    val source = servers.optJSONObject(i) ?: continue
+                    val result = source.optString("result").trim()
+                    if (result.isEmpty()) continue
+                    entries.add(
+                        ServerEntry(
+                            result = result,
+                            label = label,
+                            server = source.optString("cyberlocker"),
+                            quality = source.optString("quality"),
+                        ),
+                    )
                 }
-            } ?: false
+            }
+            if (entries.isEmpty()) return false
+
+            val results = entries.amap { entry ->
+                withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
+                    val finalUrl = resolvePlayer(entry.result) ?: return@withTimeoutOrNull false
+                    if (isBlocked(finalUrl)) return@withTimeoutOrNull false
+                    try {
+                        loadExtractor(finalUrl, "$BASE_URL/", subtitleCallback) { link ->
+                            val baseName = link.name.ifBlank { entry.server.ifBlank { "Servidor" } }
+                            callback(LabeledLink(link, "$baseName · ${entry.label}${qualitySuffix(entry.quality)}"))
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    }
+                } ?: false
+            }
+            results.any { it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
-        return results.any { it }
     }
 
     private suspend fun loadMovie(url: String, props: JSONObject): LoadResponse? {
@@ -276,24 +309,48 @@ class AresHdProvider : MainAPI() {
     }
 
     private suspend fun fetch(url: String, referer: String? = null): String {
-        val headers = buildMap {
-            put("Accept-Language", "es-ES,es;q=0.9")
-            if (referer != null) put("Referer", referer)
+        return try {
+            val absoluteUrl = absolutize(url)
+            val headers = buildMap {
+                put("User-Agent", USER_AGENT)
+                put("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+                put("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
+                if (referer != null) put("Referer", referer)
+            }
+            app.get(absoluteUrl, headers = headers).text
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ""
         }
-        return app.get(url, headers = headers).text
     }
 
     private suspend fun resolvePlayer(result: String): String? {
-        if (!result.contains("player.php", true) && !result.contains("player.areshd.com", true)) {
-            return result
+        val absoluteResult = absolutize(result)
+        if (!absoluteResult.contains("player.php", true) && !absoluteResult.contains("player.areshd.com", true)) {
+            return absoluteResult
         }
         return try {
-            val match = PLAYER_URL_REGEX.find(fetch(result, referer = "$BASE_URL/"))?.groupValues?.getOrNull(1)
-            match?.replace("\\/", "/")?.trim()?.takeIf { it.startsWith("http") }
+            val html = fetch(absoluteResult, referer = "$BASE_URL/")
+            if (html.isEmpty()) return null
+            val match = PLAYER_URL_REGEX.find(html)?.groupValues?.getOrNull(1)
+            val extractedUrl = match?.replace("\\/", "/")?.trim() ?: return null
+            absolutize(extractedUrl)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
+        }
+    }
+
+    private fun absolutize(url: String): String {
+        val trimmed = url.trim()
+        return when {
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+            trimmed.startsWith("/") -> BASE_URL + trimmed
+            trimmed.isEmpty() -> BASE_URL
+            else -> "$BASE_URL/$trimmed"
         }
     }
 
@@ -343,9 +400,13 @@ private class LabeledLink(original: ExtractorLink, displayName: String) : Extrac
     source = original.source,
     name = displayName,
     url = original.url,
-    referer = original.referer,
+    referer = original.referer.ifBlank { BASE_URL },
     quality = original.quality,
-    headers = original.headers,
+    headers = buildMap {
+        putAll(original.headers)
+        if (!containsKey("User-Agent")) put("User-Agent", USER_AGENT)
+        if (!containsKey("Referer")) put("Referer", original.referer.ifBlank { BASE_URL })
+    },
     extractorData = original.extractorData,
     type = original.type,
     audioTracks = original.audioTracks,
