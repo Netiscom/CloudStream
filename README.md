@@ -53,6 +53,13 @@ el `.cs3`, `plugins.json` y `manifest.json` en la rama `builds`.
 Para instalar en CloudStream, usa la URL del repositorio:
 
 ```
+https://github.com/Netiscom/CloudStream/raw/builds/manifest.json
+```
+
+GitHub redirige esa URL corta a `raw.githubusercontent.com`, así que sirve igual y es más
+fácil de escribir. La forma larga equivalente es:
+
+```
 https://raw.githubusercontent.com/Netiscom/CloudStream/builds/manifest.json
 ```
 
