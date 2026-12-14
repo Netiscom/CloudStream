@@ -455,11 +455,14 @@ class HomeCineProvider : MainAPI() {
         val out = ArrayList<ServerEntry>()
         val seen = HashSet<String>()
         for (tab in doc.select("#player2 div[id^='tab'], div[id^='tab']")) {
-            val iframe = tab.selectFirst("iframe[src]") ?: continue
-            val src = iframe.attr("src").trim()
-            if (src.isEmpty()) continue
+            val iframe = tab.selectFirst("iframe[src], iframe[data-src], iframe[data-lazy-src]") ?: continue
+            val src = (iframe.attr("data-src").takeIf { it.isNotBlank() }
+                ?: iframe.attr("data-lazy-src").takeIf { it.isNotBlank() }
+                ?: iframe.attr("src")).trim()
+            if (src.isEmpty() || src == "about:blank") continue
 
             val absolute = absolutize(src)
+            if (absolute.contains("youtube.com", true) || absolute.contains("youtu.be", true)) continue
             if (!seen.add(absolute)) continue
 
             out.add(ServerEntry(absolute, labels[tab.id()] ?: "Servidor"))
@@ -484,7 +487,20 @@ class HomeCineProvider : MainAPI() {
         try {
             loadExtractor(server.url, pageUrl, subtitleCallback) { link ->
                 found = true
-                callback(LabeledLink(link, "${link.name.ifBlank { "Servidor" }} · $label"))
+                callback(createLabeledLink(link, "${link.name.ifBlank { "Servidor" }} · $label"))
+            }
+            if (!found && server.url.contains("homecine.", true)) {
+                val embedDoc = fetchDoc(server.url)
+                val innerIframe = embedDoc?.selectFirst("iframe[src], iframe[data-src]")
+                val innerSrc = (innerIframe?.attr("data-src")?.takeIf { it.isNotBlank() }
+                    ?: innerIframe?.attr("src"))?.trim()
+                if (!innerSrc.isNullOrEmpty() && innerSrc != "about:blank") {
+                    val targetUrl = absolutize(innerSrc)
+                    loadExtractor(targetUrl, server.url, subtitleCallback) { link ->
+                        found = true
+                        callback(createLabeledLink(link, "${link.name.ifBlank { "Servidor" }} · $label"))
+                    }
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -545,17 +561,13 @@ class HomeCineProvider : MainAPI() {
 }
 
 @Suppress("DEPRECATION")
-private class LabeledLink(original: ExtractorLink, displayName: String) : ExtractorLink(
+private fun createLabeledLink(original: ExtractorLink, displayName: String): ExtractorLink = ExtractorLink(
     source = original.source,
     name = displayName,
     url = original.url,
-    referer = original.referer.ifBlank { BASE_URL },
+    referer = original.referer,
     quality = original.quality,
-    headers = buildMap {
-        putAll(original.headers)
-        if (!containsKey("User-Agent")) put("User-Agent", USER_AGENT)
-        if (!containsKey("Referer")) put("Referer", original.referer.ifBlank { BASE_URL })
-    },
+    headers = original.headers,
     extractorData = original.extractorData,
     type = original.type,
     audioTracks = original.audioTracks,

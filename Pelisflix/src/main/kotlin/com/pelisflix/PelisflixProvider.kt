@@ -442,15 +442,22 @@ class PelisflixProvider : MainAPI() {
     private fun readServers(doc: Document): List<ServerEntry> {
         val out = ArrayList<ServerEntry>()
         val seen = HashSet<String>()
-        for (option in doc.select("#player-source option[data-language]")) {
-            val url = option.attr("value").trim()
-            if (!url.startsWith("http")) continue
+        for (option in doc.select("#player-source option[value]")) {
+            var rawUrl = option.attr("value").trim()
+            if (rawUrl.isEmpty() || rawUrl == "1" || rawUrl == "0") continue
+            val absoluteUrl = absolutize(rawUrl)
+            if (!absoluteUrl.startsWith("http")) continue
             val language = option.attr("data-language").ifBlank { "1" }
-            if (seen.add(url)) out.add(ServerEntry(url, language))
+            if (seen.add(absoluteUrl)) out.add(ServerEntry(absoluteUrl, language))
         }
         if (out.isEmpty()) {
-            val src = doc.selectFirst("iframe#player-frame[src], iframe[src*=/iframe/], iframe[src*=/watch/]")?.attr("src")?.trim()
-            if (!src.isNullOrEmpty() && src.startsWith("http")) out.add(ServerEntry(src, "1"))
+            val iframe = doc.selectFirst("iframe#player-frame, iframe[src*=/iframe/], iframe[src*=/watch/], iframe[data-src]")
+            val src = (iframe?.attr("data-src")?.takeIf { it.isNotBlank() }
+                ?: iframe?.attr("src"))?.trim()
+            if (!src.isNullOrEmpty()) {
+                val absolute = absolutize(src)
+                if (absolute.startsWith("http")) out.add(ServerEntry(absolute, "1"))
+            }
         }
         return out
     }
@@ -489,7 +496,7 @@ class PelisflixProvider : MainAPI() {
         try {
             loadExtractor(url, referer, subtitleCallback) { link ->
                 found = true
-                callback(LabeledLink(link, "${link.name.ifBlank { "Servidor" }} · $label"))
+                callback(createLabeledLink(link, "${link.name.ifBlank { "Servidor" }} · $label"))
             }
         } catch (e: CancellationException) {
             throw e
@@ -531,26 +538,31 @@ class PelisflixProvider : MainAPI() {
     }
 
     private fun decodeNuploadBase(html: String): String? {
-        val build = Regex("""var\s+(\w+)\s*=\s*""\s*;\s*(\w+)\.forEach""").find(html) ?: return null
-        val arrayVar = build.groupValues[2]
-        val array = Regex("""var\s+${Regex.escape(arrayVar)}\s*=\s*\[([^\]]*)]""")
-            .find(html)?.groupValues?.getOrNull(1) ?: return null
+        return try {
+            val build = Regex("""var\s+(\w+)\s*=\s*""\s*;\s*(\w+)\.forEach""").find(html) ?: return null
+            val arrayVar = build.groupValues[2]
+            val array = Regex("""var\s+${Regex.escape(arrayVar)}\s*=\s*\[([^\]]*)]""")
+                .find(html)?.groupValues?.getOrNull(1) ?: return null
 
-        val values = Regex("\"([^\"]+)\"").findAll(array).map { it.groupValues[1] }.toList()
-        if (values.isEmpty()) return null
+            val values = Regex("\"([^\"]+)\"").findAll(array).map { it.groupValues[1] }.toList()
+            if (values.isEmpty()) return null
 
-        val sb = StringBuilder()
-        for (value in values) {
-            val raw = try {
-                String(Base64.decode(value, Base64.DEFAULT))
-            } catch (e: Exception) {
-                continue
+            val sb = StringBuilder()
+            for (value in values) {
+                val raw = try {
+                    String(Base64.decode(value, Base64.DEFAULT))
+                } catch (e: Exception) {
+                    continue
+                }
+                val number = raw.filter { it.isDigit() }.toLongOrNull() ?: continue
+                val code = (number - 4_457_660L).toInt()
+                if (code in 1..0x10FFFF) sb.append(code.toChar())
             }
-            val number = raw.filter { it.isDigit() }.toLongOrNull() ?: continue
-            val code = (number - 4_457_660L).toInt()
-            if (code in 0..0x10FFFF) sb.append(code.toChar())
+            val res = sb.toString()
+            if (res.startsWith("http")) res else null
+        } catch (e: Exception) {
+            null
         }
-        return sb.toString().takeIf { it.startsWith("http") }
     }
 
     private fun decodeNuploadToken(html: String): String? {
@@ -658,17 +670,13 @@ class PelisflixProvider : MainAPI() {
 }
 
 @Suppress("DEPRECATION")
-private class LabeledLink(original: ExtractorLink, displayName: String) : ExtractorLink(
+private fun createLabeledLink(original: ExtractorLink, displayName: String): ExtractorLink = ExtractorLink(
     source = original.source,
     name = displayName,
     url = original.url,
-    referer = original.referer.ifBlank { BASE_URL },
+    referer = original.referer,
     quality = original.quality,
-    headers = buildMap {
-        putAll(original.headers)
-        if (!containsKey("User-Agent")) put("User-Agent", USER_AGENT)
-        if (!containsKey("Referer")) put("Referer", original.referer.ifBlank { BASE_URL })
-    },
+    headers = original.headers,
     extractorData = original.extractorData,
     type = original.type,
     audioTracks = original.audioTracks,

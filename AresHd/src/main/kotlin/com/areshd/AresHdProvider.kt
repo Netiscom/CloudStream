@@ -46,6 +46,10 @@ private val NEXT_DATA_REGEX =
     Regex("""<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
 private val PLAYER_URL_REGEX =
     Regex("""var\s+url\s*=\s*['"]([^'"]+)['"]""")
+private val IFRAME_SRC_REGEX =
+    Regex("""<iframe[^>]+src=['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE)
+private val LOCATION_HREF_REGEX =
+    Regex("""(?:location\.href|window\.location)\s*=\s*['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE)
 
 private val LANGUAGE_KEYS = listOf(
     "latino" to "Latino",
@@ -173,7 +177,7 @@ class AresHdProvider : MainAPI() {
                     try {
                         loadExtractor(finalUrl, "$BASE_URL/", subtitleCallback) { link ->
                             val baseName = link.name.ifBlank { entry.server.ifBlank { "Servidor" } }
-                            callback(LabeledLink(link, "$baseName · ${entry.label}${qualitySuffix(entry.quality)}"))
+                            callback(createLabeledLink(link, "$baseName · ${entry.label}${qualitySuffix(entry.quality)}"))
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -334,6 +338,8 @@ class AresHdProvider : MainAPI() {
             val html = fetch(absoluteResult, referer = "$BASE_URL/")
             if (html.isEmpty()) return null
             val match = PLAYER_URL_REGEX.find(html)?.groupValues?.getOrNull(1)
+                ?: IFRAME_SRC_REGEX.find(html)?.groupValues?.getOrNull(1)
+                ?: LOCATION_HREF_REGEX.find(html)?.groupValues?.getOrNull(1)
             val extractedUrl = match?.replace("\\/", "/")?.trim() ?: return null
             absolutize(extractedUrl)
         } catch (e: CancellationException) {
@@ -396,17 +402,13 @@ class AresHdProvider : MainAPI() {
 }
 
 @Suppress("DEPRECATION")
-private class LabeledLink(original: ExtractorLink, displayName: String) : ExtractorLink(
+private fun createLabeledLink(original: ExtractorLink, displayName: String): ExtractorLink = ExtractorLink(
     source = original.source,
     name = displayName,
     url = original.url,
-    referer = original.referer.ifBlank { BASE_URL },
+    referer = original.referer,
     quality = original.quality,
-    headers = buildMap {
-        putAll(original.headers)
-        if (!containsKey("User-Agent")) put("User-Agent", USER_AGENT)
-        if (!containsKey("Referer")) put("Referer", original.referer.ifBlank { BASE_URL })
-    },
+    headers = original.headers,
     extractorData = original.extractorData,
     type = original.type,
     audioTracks = original.audioTracks,
