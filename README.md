@@ -1,4 +1,4 @@
-# CloudStream plugins — AresHd, Pelisflix y HomeCine
+# CloudStream plugins — AresHd, Pelisflix, HomeCine y CineMitas
 
 Plugins de CloudStream con películas y series en español (latino, castellano y
 subtitulado).
@@ -25,8 +25,18 @@ subtitulado).
   Películas, Series, todos los géneros separados por películas y series, y películas por
   año, más búsqueda, parseados con Jsoup.
 - Detalle con sinopsis, año, duración, rating, géneros, reparto y episodios por temporada.
-- `loadLinks` extrae todos los servidores del reproductor en paralelo (`amap`), con etiqueta
-  de idioma/calidad y timeout de 20 s por servidor.
+- `loadLinks` extrae todos los servidores del reproductor en paralelo (`amap`), con etiqueta de idioma/calidad y timeout de 20 s por servidor.
+
+### CineMitas
+
+- `CineMitasProvider` (`com.cinemitas`) para [cinemitas.org](https://cinemitas.org):
+  **solo Castellano** (`peliculas-castellano` y `series-castellano`) con todos los géneros
+  separados por películas y series mediante intersección `+`.
+- Búsqueda vía API REST de DooPlay (`/wp-json/dooplay/search/`) decodificando el nonce de
+  `script#live_search-js-extra` (evita el reto Cloudflare en `/?s=`).
+- `loadLinks` consulta `doo_player_ajax` en paralelo (`amap`), filtra estrictamente
+  `Castellano`/`Español` (excluyendo Latino y Subtitulado) y respeta headers/referer del
+  extractor.
 
 ## Compilar
 
@@ -44,7 +54,8 @@ O de forma permanente, sin tocar el repo, en `~/.gradle/gradle.properties`:
 org.gradle.java.home=C:/Program Files/Android/openjdk/jdk-21.0.8
 ```
 
-Los `.cs3` resultantes quedan en `AresHd/build/`, `Pelisflix/build/` y `HomeCine/build/`.
+Los `.cs3` resultantes quedan en `AresHd/build/`, `Pelisflix/build/`, `HomeCine/build/` y
+`CineMitas/build/`.
 
 ## Distribución
 
