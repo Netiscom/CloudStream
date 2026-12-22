@@ -16,6 +16,7 @@
 | **HomeCine** | `cloudstream/HomeCine/` | `https://www3.homecine.to/` | **4** |
 | **Pelisflix** | `cloudstream/Pelisflix/` | `https://pelisflix.bio/` | **2** |
 | **CineMitas** | `cloudstream/CineMitas/` | `https://cinemitas.org/` | **1** |
+| **RePelisHD** | `cloudstream/RePelisHd/` | `https://repelis-hd.online/` | **1** |
 
 ---
 
@@ -35,3 +36,4 @@
    - **HomeCine**: Extraer `data-src` / `data-lazy-src` en iframes con lazy-loading, filtrar trailers de YouTube y resolver iframes internos de páginas reproductoras.
    - **Pelisflix**: Convertir rutas relativas de las opciones de servidor (`/iframe/...` o `//nupload...`) a URLs absolutas (`absolutize`) antes de validar con `startsWith("http")`.
    - **CineMitas**: Solo contenido Castellano/Español (`peliculas-castellano` y `series-castellano` con intersección `+` por género). Búsqueda vía `/wp-json/dooplay/search/` extrayendo `dtGonza.nonce` en Base64 (`script#live_search-js-extra`), porque `/?s=` tiene reto Cloudflare. Enlaces vía `POST wp-admin/admin-ajax.php` (`action=doo_player_ajax`) filtrando estrictamente `Castellano`/`Español` y preservando mayúsculas de los IDs.
+   - **RePelisHD**: `/explorar` SSR con filtros combinables (`ver`, `t`, `g`, `sort`, `v`, `von`/`bis`, `l`, `nov`), configurable vía `Plugin.openSettings` (`RePelisHdFilterPrefs`, audio `castellano` por defecto). Metadatos por JSON-LD (`Movie`/`TVSeries`/`VideoObject`) y enlaces/temporadas vía `POST https://playlatinsrc.co/api/embed-links` (`{type, id, token}`), manteniendo `headers`/`referer` intactos con `createLabeledLink`.

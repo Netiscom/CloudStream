@@ -1,4 +1,4 @@
-# CloudStream plugins — AresHd, Pelisflix, HomeCine y CineMitas
+# CloudStream plugins — AresHd, Pelisflix, HomeCine, CineMitas y RePelisHD
 
 Plugins de CloudStream con películas y series en español (latino, castellano y
 subtitulado).
@@ -38,6 +38,17 @@ subtitulado).
   `Castellano`/`Español` (excluyendo Latino y Subtitulado) y respeta headers/referer del
   extractor.
 
+### RePelisHD
+
+- `RePelisHdProvider` (`com.repelishd`) para [repelis-hd.online](https://repelis-hd.online):
+  catálogo `/explorar` con **Castellano por defecto**, orden, valoración mínima, novedades,
+  cine español, `En cines`, `Lo más visto`, `Series`, 26 géneros y décadas/años.
+- Botón de **Ajustes** (`Plugin.openSettings` → `RePelisHdFilterPrefs`) con filtros
+  combinables persistentes: audio (`Castellano`/`Latino`/`Subtitulado`/`Todos`), orden,
+  valoración mínima, rango de años y país.
+- Metadatos vía JSON-LD y enlaces/episodios vía `POST playlatinsrc.co/api/embed-links` en
+  paralelo (`amap`, timeout 20 s).
+
 ## Compilar
 
 Requiere JDK 21 (AGP 8.7.3), el Android SDK y Gradle 8.12. Si el JDK por defecto de tu
@@ -54,8 +65,8 @@ O de forma permanente, sin tocar el repo, en `~/.gradle/gradle.properties`:
 org.gradle.java.home=C:/Program Files/Android/openjdk/jdk-21.0.8
 ```
 
-Los `.cs3` resultantes quedan en `AresHd/build/`, `Pelisflix/build/`, `HomeCine/build/` y
-`CineMitas/build/`.
+Los `.cs3` resultantes quedan en `AresHd/build/`, `Pelisflix/build/`, `HomeCine/build/`,
+`CineMitas/build/` y `RePelisHd/build/`.
 
 ## Distribución
 

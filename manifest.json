@@ -1,6 +1,6 @@
 {
   "name": "CloudStream ES",
-  "description": "Plugins de CloudStream con peliculas y series en espanol: AresHd, Pelisflix, HomeCine y CineMitas (latino, castellano y subtitulado).",
+  "description": "Plugins de CloudStream con peliculas y series en espanol: AresHd, Pelisflix, HomeCine, CineMitas y RePelisHD (latino, castellano y subtitulado).",
   "manifestVersion": 1,
   "iconUrl": "https://areshd.com/favicon.ico",
   "pluginLists": [
