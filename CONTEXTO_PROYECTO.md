@@ -17,6 +17,7 @@
 | **Pelisflix** | `cloudstream/Pelisflix/` | `https://pelisflix.bio/` | **2** |
 | **CineMitas** | `cloudstream/CineMitas/` | `https://cinemitas.org/` | **1** |
 | **RePelisHD** | `cloudstream/RePelisHd/` | `https://repelis-hd.online/` | **1** |
+| **HDFull** | `cloudstream/HDFull/` | `https://hdfull.living/` | **1** |
 
 ---
 
@@ -36,4 +37,5 @@
    - **HomeCine**: Extraer `data-src` / `data-lazy-src` en iframes con lazy-loading, filtrar trailers de YouTube y resolver iframes internos de páginas reproductoras.
    - **Pelisflix**: Convertir rutas relativas de las opciones de servidor (`/iframe/...` o `//nupload...`) a URLs absolutas (`absolutize`) antes de validar con `startsWith("http")`.
    - **CineMitas**: Solo contenido Castellano/Español (`peliculas-castellano` y `series-castellano` con intersección `+` por género). Búsqueda vía `/wp-json/dooplay/search/` extrayendo `dtGonza.nonce` en Base64 (`script#live_search-js-extra`), porque `/?s=` tiene reto Cloudflare. Enlaces vía `POST wp-admin/admin-ajax.php` (`action=doo_player_ajax`) filtrando estrictamente `Castellano`/`Español` y preservando mayúsculas de los IDs.
+   - **HDFull**: Catálogo en `/peliculas`, `/series`, `/nuevo` y géneros con paginación `/page/N`; búsqueda vía `POST /search-route` (`{host, locale, searchTerm}`). Metadatos por JSON-LD (`Movie`/`TVSeries`/`VideoObject`) y episodios en `/series/{slug}/temporada/{n}/episodio/{m}`. Enlaces directos MP4 del `<video>` oculto, `contentUrl` o `videoUrl` de `ModernPlayer` (sin sobrescribir headers/referer del extractor; usar `createLabeledLink`).
    - **RePelisHD**: `/explorar` SSR con filtros combinables (`ver`, `t`, `g`, `sort`, `v`, `von`/`bis`, `l`, `nov`), configurable vía `Plugin.openSettings` (`RePelisHdFilterPrefs`, audio `castellano` por defecto). Metadatos por JSON-LD (`Movie`/`TVSeries`/`VideoObject`) y enlaces/temporadas vía `POST https://playlatinsrc.co/api/embed-links` (`{type, id, token}`), manteniendo `headers`/`referer` intactos con `createLabeledLink`.

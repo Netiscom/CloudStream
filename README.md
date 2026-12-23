@@ -1,4 +1,4 @@
-# CloudStream plugins — AresHd, Pelisflix, HomeCine, CineMitas y RePelisHD
+# CloudStream plugins — AresHd, Pelisflix, HomeCine, CineMitas, RePelisHD y HDFull
 
 Plugins de CloudStream con películas y series en español (latino, castellano y
 subtitulado).
@@ -49,6 +49,17 @@ subtitulado).
 - Metadatos vía JSON-LD y enlaces/episodios vía `POST playlatinsrc.co/api/embed-links` en
   paralelo (`amap`, timeout 20 s).
 
+### HDFull
+
+- `HdFullProvider` (`com.hdfull`) para [hdfull.living](https://hdfull.living): catálogo de
+  Películas, Series, Novedades, 24 géneros de películas y 24 de series con paginación
+  `/page/N`.
+- Búsqueda vía `POST /search-route` (`{host, locale, searchTerm}`) y metadatos por JSON-LD
+  (`Movie`/`TVSeries`/`VideoObject`). Temporal-episodio desde las páginas
+  `/{tipo}/{slug}/temporada/{n}/episodio/{m}`.
+- Enlaces directos MP4 extraídos del `<video>` oculto, JSON-LD `contentUrl` o `videoUrl`
+  del reproductor `ModernPlayer`, respetando `headers`/`referer` con `createLabeledLink`.
+
 ## Compilar
 
 Requiere JDK 21 (AGP 8.7.3), el Android SDK y Gradle 8.12. Si el JDK por defecto de tu
@@ -66,7 +77,7 @@ org.gradle.java.home=C:/Program Files/Android/openjdk/jdk-21.0.8
 ```
 
 Los `.cs3` resultantes quedan en `AresHd/build/`, `Pelisflix/build/`, `HomeCine/build/`,
-`CineMitas/build/` y `RePelisHd/build/`.
+`CineMitas/build/`, `RePelisHd/build/` y `HDFull/build/`.
 
 ## Distribución
 
