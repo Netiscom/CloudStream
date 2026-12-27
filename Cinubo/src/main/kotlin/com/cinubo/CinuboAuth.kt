@@ -16,6 +16,7 @@ private data class DeviceChallenge(
     val userCode: String,
     val expiresIn: Long,
     val interval: Long,
+    val session: CinuboSession,
 )
 
 object CinuboAuth {
@@ -47,6 +48,7 @@ object CinuboAuth {
                                     cinuboPostForm(
                                         "/acceso/dispositivo/cancelar",
                                         mapOf("selector" to active.selector),
+                                        session = active.session,
                                     )
                                 }
                             } catch (_: Exception) {
@@ -68,8 +70,9 @@ object CinuboAuth {
 
                 worker = Thread {
                     try {
+                        val session = runBlocking { cinuboFetchSession() }
                         val response = runBlocking {
-                            cinuboPostJson("/acceso/dispositivo", "{}")
+                            cinuboPostJson("/acceso/dispositivo", "{}", session = session)
                         }
                         val json = JSONObject(response)
                         val challenge = DeviceChallenge(
@@ -77,10 +80,15 @@ object CinuboAuth {
                             userCode = json.optString("user_code"),
                             expiresIn = json.optLong("expires_in", 600L),
                             interval = json.optLong("interval", 5L).coerceAtLeast(2L),
+                            session = session,
                         )
                         if (challenge.selector.isBlank() || challenge.userCode.isBlank()) {
+                            val detail = json.optString("message").takeIf { it.isNotBlank() }
                             mainHandler.post {
-                                dialog.setMessage("No se pudo generar el código. Inténtalo de nuevo.")
+                                dialog.setMessage(
+                                    "No se pudo generar el código. Inténtalo de nuevo." +
+                                        if (detail != null) " ($detail)" else "",
+                                )
                                 startButton.text = "Generar código"
                                 startButton.isEnabled = true
                             }
@@ -99,10 +107,10 @@ object CinuboAuth {
                         val deadline = System.currentTimeMillis() + challenge.expiresIn * 1000L
                         while (!cancelled.get() && System.currentTimeMillis() < deadline) {
                             val status = runBlocking {
-                                app.get(
-                                    "$CINUBO_BASE_URL/acceso/dispositivo/estado?selector=${challenge.selector}",
-                                    headers = cinuboHeaders() + ("Accept" to "application/json"),
-                                ).text
+                                cinuboGetJson(
+                                    "/acceso/dispositivo/estado?selector=${challenge.selector}",
+                                    session = challenge.session,
+                                )
                             }
                             val state = JSONObject(status).optString("status")
                             when (state) {
@@ -111,6 +119,7 @@ object CinuboAuth {
                                         cinuboPostForm(
                                             "/acceso/dispositivo/confirmar",
                                             mapOf("selector" to challenge.selector),
+                                            session = challenge.session,
                                         )
                                     }
                                     challengeRef.set(null)
