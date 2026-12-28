@@ -8,7 +8,7 @@
 
 ---
 
-## Plugins y Versiones Actuales (Actualizado: 2026-12-13)
+## Plugins y Versiones Actuales (Actualizado: 2026-12-28)
 
 | Plugin | Módulo | Dominio | Versión Actual (`build.gradle.kts`) |
 | :--- | :--- | :--- | :---: |
@@ -18,6 +18,7 @@
 | **CineMitas** | `cloudstream/CineMitas/` | `https://cinemitas.org/` | **1** |
 | **RePelisHD** | `cloudstream/RePelisHd/` | `https://repelis-hd.online/` | **1** |
 | **HDFull** | `cloudstream/HDFull/` | `https://hdfull.living/` | **1** |
+| **Cinubo** | `cloudstream/Cinubo/` | `https://cinubo.com/` | **3** |
 
 ---
 

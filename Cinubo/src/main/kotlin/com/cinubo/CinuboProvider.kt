@@ -230,13 +230,20 @@ class CinuboProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
+        val ownCookies = if (item.url.startsWith(CINUBO_BASE_URL)) {
+            CinuboSessionStore.get()?.cookies
+        } else {
+            null
+        }
         val response = app.get(
             item.url,
             headers = cinuboHeaders(pageUrl) + mapOf(
                 "Accept" to "application/json, text/html, */*",
                 "X-Requested-With" to "XMLHttpRequest",
             ),
+            cookies = ownCookies.orEmpty(),
         ).text
+        cinuboCheckUnauthenticated(response)
         if (response.isBlank()) return false
         val embedHtml = try {
             JSONObject(response).optString("e")
@@ -319,11 +326,17 @@ class CinuboProvider : MainAPI() {
 
     private suspend fun fetchDoc(url: String): Document? {
         return try {
+            val active = CinuboSessionStore.get() ?: cinuboFetchSession()
             val html = app.get(
                 cinuboAbsolutize(url),
                 headers = cinuboHeaders() + ("Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"),
+                cookies = active.cookies,
             ).text
             if (html.isBlank()) return null
+            if (cinuboIsGuestPage(html)) {
+                CinuboSessionStore.clear()
+                return null
+            }
             Jsoup.parse(html, CINUBO_BASE_URL)
         } catch (e: CancellationException) {
             throw e

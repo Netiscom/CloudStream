@@ -4,7 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.lagradost.cloudstream3.app
+import android.view.View
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
@@ -26,14 +26,29 @@ object CinuboAuth {
         val challengeRef = AtomicReference<DeviceChallenge?>(null)
         var worker: Thread? = null
 
+        val hasSession = CinuboSessionStore.get()?.cookies?.containsKey("seriesly_session") == true
         val dialog = AlertDialog.Builder(context)
             .setTitle("Cinubo · Acceso por dispositivo")
-            .setMessage("Pulsa «Generar código» para vincular Cinubo con tu cuenta desde el navegador.")
+            .setMessage(
+                if (hasSession) {
+                    "Sesión iniciada. Puedes renovarla con «Generar código» o cerrarla."
+                } else {
+                    "Pulsa «Generar código» para vincular Cinubo con tu cuenta desde el navegador."
+                },
+            )
             .setPositiveButton("Generar código", null)
+            .setNeutralButton("Cerrar sesión", null)
             .setNegativeButton("Cerrar", null)
             .create()
 
         dialog.setOnShowListener {
+            val logoutButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            logoutButton.visibility = if (hasSession) View.VISIBLE else View.GONE
+            logoutButton.setOnClickListener {
+                CinuboSessionStore.clear()
+                logoutButton.visibility = View.GONE
+                dialog.setMessage("Sesión cerrada. Pulsa «Generar código» para vincular de nuevo.")
+            }
             val startButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             startButton.setOnClickListener {
                 if (challengeRef.get() != null) {
@@ -115,19 +130,22 @@ object CinuboAuth {
                             val state = JSONObject(status).optString("status")
                             when (state) {
                                 "approved" -> {
-                                    runBlocking {
-                                        cinuboPostForm(
-                                            "/acceso/dispositivo/confirmar",
-                                            mapOf("selector" to challenge.selector),
-                                            session = challenge.session,
-                                        )
+                                    val confirmed = runBlocking {
+                                        cinuboConfirmSession(challenge.selector, challenge.session)
                                     }
                                     challengeRef.set(null)
                                     cancelled.set(true)
                                     mainHandler.post {
-                                        dialog.setMessage("Sesión iniciada. Ya puedes explorar Cinubo.")
-                                        startButton.text = "Listo"
-                                        startButton.setOnClickListener { dialog.dismiss() }
+                                        if (confirmed) {
+                                            logoutButton.visibility = View.VISIBLE
+                                            dialog.setMessage("Sesión iniciada. Ya puedes explorar Cinubo.")
+                                            startButton.text = "Listo"
+                                            startButton.setOnClickListener { dialog.dismiss() }
+                                        } else {
+                                            dialog.setMessage("No se pudo guardar la sesión. Vuelve a generar el código.")
+                                            startButton.text = "Generar código"
+                                            startButton.isEnabled = true
+                                        }
                                     }
                                     return@Thread
                                 }

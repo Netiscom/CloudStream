@@ -7,6 +7,7 @@ import com.lagradost.cloudstream3.plugins.Plugin
 @CloudstreamPlugin
 class CinuboPlugin : Plugin() {
     override fun load(context: Context) {
+        CinuboSessionStore.init(context)
         openSettings = { ctx -> CinuboAuth.showSettings(ctx) }
         registerMainAPI(CinuboProvider())
     }
