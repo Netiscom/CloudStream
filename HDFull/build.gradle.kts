@@ -1,10 +1,10 @@
-dependencies {
+﻿dependencies {
     // Provided by the CloudStream runtime; compileOnly so it is not bundled into the .cs3.
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.1")
 }
 
 // Use an integer for version numbers
-version = 3
+version = 4
 
 cloudstream {
     description = "HDFull: peliculas y series en espanol con catalogo, novedades, generos, busqueda y enlaces directos."
@@ -30,3 +30,4 @@ cloudstream {
 android {
     namespace = "com.hdfull"
 }
+

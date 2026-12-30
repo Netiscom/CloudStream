@@ -118,7 +118,9 @@ private data class LdMetadata(
 class HdFullProvider(
     private val settings: HdFullSettings? = null,
 ) : MainAPI() {
-    override var mainUrl = settings?.getBaseUrl() ?: DEFAULT_BASE_URL
+    override var mainUrl: String
+        get() = settings?.getBaseUrl() ?: DEFAULT_BASE_URL
+        set(_) {}
     override var name = "HDFull"
     override var lang = "es"
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
@@ -604,20 +606,67 @@ class HdFullProvider(
 
     private suspend fun fetchDoc(url: String): Document? {
         return try {
-            val html = app.get(
-                absolutize(url),
+            val target = absolutize(url)
+            val res = app.get(
+                target,
                 headers = mapOf(
                     "User-Agent" to USER_AGENT,
                     "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
                     "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8",
                     "Referer" to "$mainUrl/",
                 ),
-            ).text
+            )
+            val html = res.text
             if (html.isBlank()) return null
-            Jsoup.parse(html, mainUrl)
+            val doc = Jsoup.parse(html, mainUrl)
+            if (doc.select("a.m-card[href]").isNotEmpty() ||
+                doc.select("script[type=application/ld+json]").isNotEmpty() ||
+                doc.select("video[src]").isNotEmpty()
+            ) return doc
+            // Respuesta sin contenido esperado (bloqueo/cf o dominio incorrecto): probar dominio por defecto.
+            if (mainUrl != DEFAULT_BASE_URL) {
+                val fallbackUrl = target.replace(mainUrl, DEFAULT_BASE_URL)
+                if (fallbackUrl != target) {
+                    val fb = app.get(
+                        fallbackUrl,
+                        headers = mapOf(
+                            "User-Agent" to USER_AGENT,
+                            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                            "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8",
+                            "Referer" to "$DEFAULT_BASE_URL/",
+                        ),
+                    ).text
+                    if (fb.isNotBlank()) {
+                        val fbDoc = Jsoup.parse(fb, DEFAULT_BASE_URL)
+                        if (fbDoc.select("a.m-card[href]").isNotEmpty() ||
+                            fbDoc.select("script[type=application/ld+json]").isNotEmpty() ||
+                            fbDoc.select("video[src]").isNotEmpty()
+                        ) return fbDoc
+                    }
+                }
+            }
+            doc
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Fallback al dominio por defecto si el configurado falla (dominio caído/mal escrito).
+            if (mainUrl != DEFAULT_BASE_URL) {
+                return try {
+                    val fallbackUrl = absolutize(url).replace(mainUrl, DEFAULT_BASE_URL)
+                    val fb = app.get(
+                        fallbackUrl,
+                        headers = mapOf(
+                            "User-Agent" to USER_AGENT,
+                            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                            "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8",
+                            "Referer" to "$DEFAULT_BASE_URL/",
+                        ),
+                    ).text
+                    if (fb.isBlank()) null else Jsoup.parse(fb, DEFAULT_BASE_URL)
+                } catch (_: Exception) {
+                    null
+                }
+            }
             null
         }
     }
