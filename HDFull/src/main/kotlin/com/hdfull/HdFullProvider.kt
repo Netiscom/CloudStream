@@ -1,4 +1,4 @@
-package com.hdfull
+﻿package com.hdfull
 
 import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.HomePageResponse
@@ -33,8 +33,7 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 
-private const val BASE_URL = "https://hdfull.living"
-private const val HOST = "hdfull.living"
+private const val DEFAULT_BASE_URL = "https://hdfull.lifestyle"
 
 private const val USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -50,21 +49,21 @@ private val MOVIE_CATEGORIES: List<Pair<String, String>> = listOf(
     "Anime" to "anime",
     "Documentales" to "documentales",
     "Terror" to "terror",
-    "Acción" to "accion",
+    "AcciÃ³n" to "accion",
     "En familia" to "ver-en-familia",
-    "Españolas" to "espanolas",
-    "Románticas" to "romanticas",
+    "EspaÃ±olas" to "espanolas",
+    "RomÃ¡nticas" to "romanticas",
     "Navidad" to "navidad",
     "Comedia" to "comedia",
     "Del oeste" to "oeste",
-    "Ciencia ficción" to "ciencia-ficcion",
+    "Ciencia ficciÃ³n" to "ciencia-ficcion",
     "Zombies" to "zombies",
     "Basadas en hechos reales" to "hechos-reales",
     "Cristianas" to "cristianas",
-    "Comedia española" to "espanolas-comedia",
-    "Animación" to "animacion",
+    "Comedia espaÃ±ola" to "espanolas-comedia",
+    "AnimaciÃ³n" to "animacion",
     "Perros" to "perros",
-    "Cine clásico" to "cine-clasico",
+    "Cine clÃ¡sico" to "cine-clasico",
     "Halloween" to "halloween",
     "Vampiros" to "vampiros",
     "Aventuras" to "aventuras",
@@ -75,23 +74,23 @@ private val MOVIE_CATEGORIES: List<Pair<String, String>> = listOf(
 
 private val SERIES_CATEGORIES: List<Pair<String, String>> = listOf(
     "Turcas" to "turcas",
-    "Españolas" to "espanolas",
+    "EspaÃ±olas" to "espanolas",
     "Telenovelas" to "telenovelas",
     "Coreanas" to "coreanas",
-    "Policíacas" to "policiacas",
-    "Históricas" to "historicas",
-    "De época" to "epoca",
+    "PolicÃ­acas" to "policiacas",
+    "HistÃ³ricas" to "historicas",
+    "De Ã©poca" to "epoca",
     "De los 90" to "anos-90",
     "Infantiles" to "infantiles",
     "Juveniles" to "juveniles",
-    "Románticas" to "romanticas",
+    "RomÃ¡nticas" to "romanticas",
     "Antiguas" to "antiguas",
     "Animadas" to "animadas",
     "De abogados" to "abogados",
     "Francesas" to "francesas",
     "Vampiros" to "vampiros",
     "Terror" to "terror",
-    "Ciencia ficción" to "ciencia-ficcion",
+    "Ciencia ficciÃ³n" to "ciencia-ficcion",
     "De los 80" to "anos-80",
     "Zombies" to "zombies",
     "Misterio" to "misterio",
@@ -116,20 +115,25 @@ private data class LdMetadata(
     val contentUrl: String?,
 )
 
-class HdFullProvider : MainAPI() {
-    override var mainUrl = BASE_URL
+class HdFullProvider(
+    private val settings: HdFullSettings? = null,
+) : MainAPI() {
+    override var mainUrl = settings?.getBaseUrl() ?: DEFAULT_BASE_URL
     override var name = "HDFull"
     override var lang = "es"
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
     override val hasMainPage = true
     override val hasQuickSearch = true
 
+    private val host: String
+        get() = mainUrl.removePrefix("https://").removePrefix("http://").substringBefore('/')
+
     override val mainPage = buildList {
-        add(MainPageData(name = "Películas", data = "list:/peliculas"))
+        add(MainPageData(name = "PelÃ­culas", data = "list:/peliculas"))
         add(MainPageData(name = "Series", data = "list:/series"))
         add(MainPageData(name = "Novedades", data = "list:/nuevo"))
         MOVIE_CATEGORIES.forEach { (label, slug) ->
-            add(MainPageData(name = "Películas: $label", data = "list:/peliculas/$slug"))
+            add(MainPageData(name = "PelÃ­culas: $label", data = "list:/peliculas/$slug"))
         }
         SERIES_CATEGORIES.forEach { (label, slug) ->
             add(MainPageData(name = "Series: $label", data = "list:/series/$slug"))
@@ -139,7 +143,7 @@ class HdFullProvider : MainAPI() {
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
         return try {
             val path = request.data.removePrefix("list:")
-            val url = if (page <= 1) "$BASE_URL$path" else "$BASE_URL$path/page/$page"
+            val url = if (page <= 1) "$mainUrl$path" else "$mainUrl$path/page/$page"
             val doc = fetchDoc(url) ?: return null
             val items = parseCards(doc)
             if (items.isEmpty()) return null
@@ -156,19 +160,19 @@ class HdFullProvider : MainAPI() {
             val q = query.trim()
             if (q.isEmpty()) return emptyList()
             val payload = JSONObject()
-                .put("host", HOST)
+                .put("host", host)
                 .put("locale", "es")
                 .put("searchTerm", q)
                 .toString()
             val body = app.post(
-                "$BASE_URL/search-route",
+                "$mainUrl/search-route",
                 headers = mapOf(
                     "User-Agent" to USER_AGENT,
                     "Accept" to "application/json, text/plain, */*",
                     "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8",
                     "Content-Type" to "application/json",
-                    "Origin" to BASE_URL,
-                    "Referer" to "$BASE_URL/",
+                    "Origin" to mainUrl,
+                    "Referer" to "$mainUrl/",
                 ),
                 requestBody = payload.toRequestBody("application/json; charset=utf-8".toMediaType()),
             ).text
@@ -182,7 +186,7 @@ class HdFullProvider : MainAPI() {
                 val slug = item.optString("slug").trim()
                 if (slug.isEmpty()) continue
                 val isSeries = item.optString("type").equals("serie", ignoreCase = true)
-                val href = "$BASE_URL/" + (if (isSeries) "series" else "peliculas") + "/" + slug
+                val href = "$mainUrl/" + (if (isSeries) "series" else "peliculas") + "/" + slug
                 if (!seen.add(href)) continue
                 val title = item.optString("title").trim()
                     .ifEmpty { item.optString("title_with_prefix").trim() }
@@ -242,7 +246,7 @@ class HdFullProvider : MainAPI() {
             val clean = videoUrl.substringBefore('?')
             if (clean.endsWith(".mp4", ignoreCase = true) || clean.endsWith(".m3u8", ignoreCase = true)) {
                 val quality = extractQuality(videoUrl)
-                val label = if (quality != null) "HDFull · ${quality}p" else "HDFull"
+                val label = if (quality != null) "HDFull Â· ${quality}p" else "HDFull"
                 callback(
                     ExtractorLink(
                         source = "HDFull",
@@ -606,11 +610,11 @@ class HdFullProvider : MainAPI() {
                     "User-Agent" to USER_AGENT,
                     "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
                     "Accept-Language" to "es-ES,es;q=0.9,en;q=0.8",
-                    "Referer" to "$BASE_URL/",
+                    "Referer" to "$mainUrl/",
                 ),
             ).text
             if (html.isBlank()) return null
-            Jsoup.parse(html, BASE_URL)
+            Jsoup.parse(html, mainUrl)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -641,9 +645,9 @@ class HdFullProvider : MainAPI() {
         return when {
             trimmed.startsWith("//") -> "https:$trimmed"
             trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-            trimmed.startsWith("/") -> BASE_URL + trimmed
-            trimmed.isEmpty() -> BASE_URL
-            else -> "$BASE_URL/$trimmed"
+            trimmed.startsWith("/") -> mainUrl + trimmed
+            trimmed.isEmpty() -> mainUrl
+            else -> "$mainUrl/$trimmed"
         }
     }
 }
@@ -660,3 +664,4 @@ private fun createLabeledLink(original: ExtractorLink, displayName: String): Ext
     type = original.type,
     audioTracks = original.audioTracks,
 )
+

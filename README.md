@@ -51,7 +51,7 @@ subtitulado).
 
 ### HDFull
 
-- `HdFullProvider` (`com.hdfull`) para [hdfull.living](https://hdfull.living): catálogo de
+- `HdFullProvider` (`com.hdfull`) para [hdfull.lifestyle](https://hdfull.lifestyle): catálogo de
   Películas, Series, Novedades, 24 géneros de películas y 24 de series con paginación
   `/page/N`.
 - Búsqueda vía `POST /search-route` (`{host, locale, searchTerm}`) y metadatos por JSON-LD

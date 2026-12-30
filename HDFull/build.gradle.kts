@@ -4,7 +4,7 @@ dependencies {
 }
 
 // Use an integer for version numbers
-version = 1
+version = 3
 
 cloudstream {
     description = "HDFull: peliculas y series en espanol con catalogo, novedades, generos, busqueda y enlaces directos."
@@ -24,7 +24,7 @@ cloudstream {
     requiresResources = false
     language = "es"
 
-    iconUrl = "https://hdfull.living/favicon.ico"
+    iconUrl = "https://hdfull.lifestyle/favicon.ico"
 }
 
 android {

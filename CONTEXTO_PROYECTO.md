@@ -17,7 +17,7 @@
 | **Pelisflix** | `cloudstream/Pelisflix/` | `https://pelisflix.bio/` | **2** |
 | **CineMitas** | `cloudstream/CineMitas/` | `https://cinemitas.org/` | **1** |
 | **RePelisHD** | `cloudstream/RePelisHd/` | `https://repelis-hd.online/` | **1** |
-| **HDFull** | `cloudstream/HDFull/` | `https://hdfull.living/` | **1** |
+| **HDFull** | `cloudstream/HDFull/` | `https://hdfull.lifestyle/` (configurable) | **3** |
 | **Cinubo** | `cloudstream/Cinubo/` | `https://cinubo.com/` | **3** |
 
 ---
